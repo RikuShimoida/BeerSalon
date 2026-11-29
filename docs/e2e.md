@@ -168,6 +168,13 @@ Supabase ローカルの anon key / service_role key は固定値だが、平文
 5. `pnpm e2e:web` または `pnpm e2e:admin`
 6. 失敗時は Playwright の HTML レポートを artifact として保存
 
+### ランナーの OS とブラウザのキャッシュ
+
+- e2e-web / e2e-admin は `runs-on: ubuntu-24.04` に固定している。`ubuntu-latest` が ubuntu26.04 に切り替わると、Playwright 1.58 は chromium を入れられず E2E が全滅するため（#616）。Playwright を ubuntu26.04 対応版に上げたら（#618）、`ubuntu-latest` に戻すか次の版に固定し直す
+- Playwright ブラウザのキャッシュキーは `<runner.os>-<ImageOS>-playwright-<web|admin>-<pnpm-lock.yaml のハッシュ>`（例: `Linux-ubuntu24-playwright-web-...`）。OS の版ごと・ジョブごとにキャッシュを分けている（web と admin で Playwright の版がずれても取り違えないため）
+- `ImageOS` は `env` コンテキストに入らないので、`Get runner image` ステップでシェルから読み、ステップ出力としてキーに渡す。空なら、そのステップで止まる
+- キャッシュがあれば `playwright install-deps` で OS の依存だけを入れ、なければ `playwright install --with-deps` でブラウザごと入れる
+
 ## テスト追加・変更時の注意
 
 - E2E は 7本に固定。追加する場合はテストピラミッドの原則に照らして UT で代替できないか検討する
@@ -215,11 +222,20 @@ web の E2E では、`apps/web/playwright.config.ts` が次の2つを設定し�
 
 ### bcrypt パスワードハッシュを再生成したい
 
+平文をコマンドの引数に書くとシェル履歴に残るため、`read -s` で入力して環境変数で渡す。
+
 ```bash
-node -e "console.log(require('./apps/admin/node_modules/bcryptjs').hashSync('<新パスワード>', 10))"
+read -rs NEW_PW && NEW_PW="$NEW_PW" node -e "console.log(require('./apps/admin/node_modules/bcryptjs').hashSync(process.env.NEW_PW, 10))"; unset NEW_PW
 ```
 
-生成したハッシュを `supabase/seed.e2e.sql` の `password_hash` に反映する。
+生成したハッシュの反映先:
+
+| 対象 | ハッシュの反映先 | 平文の管理先 |
+|---|---|---|
+| E2E 用アカウント | `supabase/seed.e2e.sql` の `password_hash` | `apps/admin/.env.e2e.local` の `E2E_ADMIN_PASSWORD` |
+| ローカル開発用アカウント（`admin` / `fuji-beer-bar`） | `supabase/seed.sql` の `password_hash` | `email-pass.txt`（git 管理外） |
+
+seed にはハッシュだけを書き、平文はコメントにも書かない。
 
 ### Playwright のブラウザインストールでこける
 
