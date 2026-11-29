@@ -8,7 +8,7 @@ on:
 jobs:
   e2e-web:
     # Why not ubuntu-latest: Playwright 1.58 は ubuntu26.04 用の chromium を配布しておらず、
-    # ubuntu-latest が 26.04 に切り替わった時点で E2E が全滅した（#616）。Playwright を上げるまで固定する。
+    # ubuntu-latest が 26.04 に切り替わった時点で E2E が全滅した（#616）。Playwright を上げる #618 まで固定する。
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -46,7 +46,7 @@ jobs:
       # ランナーの環境変数 ImageOS は空になる。
       - name: Get runner image
         id: runner-image
-        run: echo "image-os=$ImageOS" >> "$GITHUB_OUTPUT"
+        run: echo "image-os=${ImageOS:?ImageOS is not set}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
         id: playwright-cache
@@ -55,7 +55,9 @@ jobs:
           path: ~/.cache/ms-playwright
           # Why not runner.os だけ: runner.os は版を含まない "Linux" なので、OS の版を上げたときに
           # 別の版で入れたブラウザのキャッシュが当たってしまう。
-          key: ${{ runner.os }}-${{ steps.runner-image.outputs.image-os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+          # Why not web と admin で共用: 片方だけ Playwright の版を上げると、古い版のキャッシュが当たって
+          # ブラウザの入れ直しが飛ばされ、Executable doesn't exist で落ちる。
+          key: ${{ runner.os }}-${{ steps.runner-image.outputs.image-os }}-playwright-web-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
@@ -81,7 +83,7 @@ jobs:
 
   e2e-admin:
     # Why not ubuntu-latest: Playwright 1.58 は ubuntu26.04 用の chromium を配布しておらず、
-    # ubuntu-latest が 26.04 に切り替わった時点で E2E が全滅した（#616）。Playwright を上げるまで固定する。
+    # ubuntu-latest が 26.04 に切り替わった時点で E2E が全滅した（#616）。Playwright を上げる #618 まで固定する。
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -122,7 +124,7 @@ jobs:
       # ランナーの環境変数 ImageOS は空になる。
       - name: Get runner image
         id: runner-image
-        run: echo "image-os=$ImageOS" >> "$GITHUB_OUTPUT"
+        run: echo "image-os=${ImageOS:?ImageOS is not set}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
         id: playwright-cache
@@ -131,7 +133,9 @@ jobs:
           path: ~/.cache/ms-playwright
           # Why not runner.os だけ: runner.os は版を含まない "Linux" なので、OS の版を上げたときに
           # 別の版で入れたブラウザのキャッシュが当たってしまう。
-          key: ${{ runner.os }}-${{ steps.runner-image.outputs.image-os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+          # Why not web と admin で共用: 片方だけ Playwright の版を上げると、古い版のキャッシュが当たって
+          # ブラウザの入れ直しが飛ばされ、Executable doesn't exist で落ちる。
+          key: ${{ runner.os }}-${{ steps.runner-image.outputs.image-os }}-playwright-admin-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
