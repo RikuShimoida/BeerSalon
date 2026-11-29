@@ -1,10 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
 	canAccessBar,
+	getCurrentJti,
 	getCurrentUser,
 	hashPassword,
 	verifyPassword,
 } from "@/lib/auth";
+import { revokeUserSessions } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase";
 
 // GET /api/bars/[barId]/admin-user - admin_user情報取得
@@ -184,6 +186,14 @@ export async function PUT(
 					{ status: 500 },
 				);
 			}
+
+			// 本人が変えたときは今の端末だけ残し、ほかの端末を締め出す。他人のパスワードを変えたときは全部切る。
+			await revokeUserSessions(adminUser.id, {
+				exceptJti:
+					adminUser.id === user.id
+						? ((await getCurrentJti()) ?? undefined)
+						: undefined,
+			});
 
 			return NextResponse.json({ success: true });
 		}

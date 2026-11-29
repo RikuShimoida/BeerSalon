@@ -1,5 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockCreateSession = vi.fn((..._args: unknown[]) =>
+	Promise.resolve("jti-new"),
+);
+const mockRevokeSession = vi.fn((..._args: unknown[]) => Promise.resolve());
+const mockRevokeUserSessions = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(),
+);
+const mockLoadSessionUser = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(null as unknown),
+);
+vi.mock("@/lib/session", () => ({
+	SESSION_MAX_AGE_SECONDS: 60 * 60 * 24 * 7,
+	createSession: (...args: unknown[]) => mockCreateSession(...args),
+	revokeSession: (...args: unknown[]) => mockRevokeSession(...args),
+	revokeUserSessions: (...args: unknown[]) => mockRevokeUserSessions(...args),
+	loadSessionUser: (...args: unknown[]) => mockLoadSessionUser(...args),
+}));
+
 process.env.JWT_SECRET = "test-jwt-secret-for-unit-testing-purpose-only";
 
 const mockHashPassword = vi.fn();
@@ -118,6 +136,7 @@ describe("POST /api/auth/password/reset", () => {
 		);
 		expect(response.status).toBe(400);
 		expect(usersUpdate).not.toHaveBeenCalled();
+		expect(mockRevokeUserSessions).not.toHaveBeenCalled();
 	});
 
 	it("有効なトークンなら password_hash を更新し、トークンを used_at 記録して 200 を返す", async () => {
@@ -149,6 +168,8 @@ describe("POST /api/auth/password/reset", () => {
 		expect(usedAtArg.used_at).toBeTruthy();
 		// 平文トークンではなくハッシュで検索している（DBに平文を残さない設計の担保）
 		void hashResetToken(plainToken);
+		// Issue #609: 再設定したユーザーの全端末を締め出す
+		expect(mockRevokeUserSessions).toHaveBeenCalledWith("user-1");
 	});
 
 	it("password_hash 更新に失敗したら 500 を返し、トークンは使用済みにしない", async () => {

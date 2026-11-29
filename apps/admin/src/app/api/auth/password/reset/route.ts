@@ -5,6 +5,7 @@ import {
 	isTokenUsable,
 	validateNewPassword,
 } from "@/lib/password-reset";
+import { revokeUserSessions } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase";
 
 export async function POST(request: NextRequest) {
@@ -73,6 +74,9 @@ export async function POST(request: NextRequest) {
 			.from("admin_password_reset_tokens")
 			.update({ used_at: new Date().toISOString() })
 			.eq("id", tokenRecord.id);
+
+		// パスワードを知らない誰かがログインしたままにならないよう、そのユーザーの全端末を締め出す。
+		await revokeUserSessions(tokenRecord.admin_user_id);
 
 		return NextResponse.json({ message: "パスワードを再設定しました" });
 	} catch (_error) {

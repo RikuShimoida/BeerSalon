@@ -1,5 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockCreateSession = vi.fn((..._args: unknown[]) =>
+	Promise.resolve("jti-new"),
+);
+const mockRevokeSession = vi.fn((..._args: unknown[]) => Promise.resolve());
+const mockRevokeUserSessions = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(),
+);
+const mockLoadSessionUser = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(null as unknown),
+);
+vi.mock("@/lib/session", () => ({
+	SESSION_MAX_AGE_SECONDS: 60 * 60 * 24 * 7,
+	createSession: (...args: unknown[]) => mockCreateSession(...args),
+	revokeSession: (...args: unknown[]) => mockRevokeSession(...args),
+	revokeUserSessions: (...args: unknown[]) => mockRevokeUserSessions(...args),
+	loadSessionUser: (...args: unknown[]) => mockLoadSessionUser(...args),
+}));
+
 // Why not: auth.ts は import 時に JWT_SECRET の存在チェックを行うため、
 //          login route から逆参照される時点で環境変数が必要。
 process.env.JWT_SECRET = "test-jwt-secret-for-unit-testing-purpose-only";
@@ -185,6 +203,9 @@ describe("POST /api/auth/login", () => {
 			barId: 1,
 		});
 		expect(mockSetAuthCookie).toHaveBeenCalledWith("dummy-jwt-token");
+		// Issue #609: ログインごとにセッション行を作り、その jti でトークンを出す
+		expect(mockCreateSession).toHaveBeenCalledWith("user-1");
+		expect(mockCreateToken).toHaveBeenCalledWith("user-1", "jti-new");
 	});
 
 	it("JSON パース失敗など想定外エラー時は 500 を返す", async () => {
