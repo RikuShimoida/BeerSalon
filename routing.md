@@ -103,6 +103,10 @@ Beer Salon の画面遷移・URL 設計をまとめたドキュメント。
   - `type=signup`（または `code` パラメータ）: 新規登録完了処理 → `/signup/profile` へ遷移
   - `type=recovery`: `verifyOtp` でリカバリーセッションを発行 → `next` クエリ（既定 `/password/reset`）へ遷移
   - リカバリー時に検証エラー: `/password/forgot?error=invalid_token` へリダイレクト
+- `next` クエリの検証（オープンリダイレクト対策）:
+  - 受け付けるのは、同じオリジンの `/` から始まるパスだけ（クエリ・ハッシュ付きは可）
+  - 絶対URL・プロトコル相対（`//`）・バックスラッシュ・制御文字を含む値（デコード後に含むものも）は捨てて、既定の移動先（recovery は `/password/reset`、それ以外は `/signup/profile`）へ移動する
+  - 実装は `apps/web/src/lib/auth/safe-redirect.ts` の `resolveSafeNextPath()` を参照
 - ベースURLの解決:
   - 認証メールに記載するコールバックURLのオリジンは、Server Action 実行時のリクエストヘッダー（`x-forwarded-host` / `host`）から動的に解決する
   - `NEXT_PUBLIC_SITE_URL` が設定されている場合はそれを最優先で使用する（production では Host Header Injection 対策のため必ず設定すること）

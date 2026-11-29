@@ -144,4 +144,55 @@ describe("GET /auth/callback", () => {
 			expect(locationOf(response)).toBe("/signup/profile");
 		});
 	});
+	describe("next に外部オリジンへ出る値が来たとき（Issue #607）", () => {
+		const unsafeNexts = [
+			"https://evil.example",
+			"//evil.example",
+			"/\\evil.example",
+		];
+
+		const originOf = (response: Response): string =>
+			new URL(response.headers.get("location") as string).origin;
+
+		it.each(
+			unsafeNexts,
+		)("code 交換が成功しても %s へは移動せず、既定の /signup/profile へ移動する", async (next) => {
+			mockExchangeCodeForSession.mockResolvedValue({ error: null });
+
+			const response = await GET(
+				buildRequest(
+					`/auth/callback?code=valid-code&next=${encodeURIComponent(next)}`,
+				),
+			);
+
+			expect(originOf(response)).toBe("http://localhost:3000");
+			expect(locationOf(response)).toBe("/signup/profile");
+		});
+
+		it.each(
+			unsafeNexts,
+		)("recovery の token_hash 検証が成功しても %s へは移動せず、/password/reset へ移動する", async (next) => {
+			mockVerifyOtp.mockResolvedValue({ error: null });
+
+			const response = await GET(
+				buildRequest(
+					`/auth/callback?token_hash=hash&type=recovery&next=${encodeURIComponent(next)}`,
+				),
+			);
+
+			expect(originOf(response)).toBe("http://localhost:3000");
+			expect(locationOf(response)).toBe("/password/reset");
+		});
+
+		it.each(
+			unsafeNexts,
+		)("code も token_hash も無いとき %s へは移動せず、既定の /signup/profile へ移動する", async (next) => {
+			const response = await GET(
+				buildRequest(`/auth/callback?next=${encodeURIComponent(next)}`),
+			);
+
+			expect(originOf(response)).toBe("http://localhost:3000");
+			expect(locationOf(response)).toBe("/signup/profile");
+		});
+	});
 });
