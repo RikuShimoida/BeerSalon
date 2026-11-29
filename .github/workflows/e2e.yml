@@ -42,6 +42,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nextjs-web-${{ hashFiles('pnpm-lock.yaml') }}-
 
+      # Why not キーに ${{ env.ImageOS }} を直接書く: env コンテキストは workflow で定義した値しか持たず、
+      # ランナーの環境変数 ImageOS は空になる。
+      - name: Get runner image
+        id: runner-image
+        run: echo "image-os=$ImageOS" >> "$GITHUB_OUTPUT"
+
       - name: Cache Playwright browsers
         id: playwright-cache
         uses: actions/cache@v4
@@ -49,7 +55,7 @@ jobs:
           path: ~/.cache/ms-playwright
           # Why not runner.os だけ: runner.os は版を含まない "Linux" なので、OS の版を上げたときに
           # 別の版で入れたブラウザのキャッシュが当たってしまう。
-          key: ${{ runner.os }}-${{ env.ImageOS }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-${{ steps.runner-image.outputs.image-os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
@@ -112,6 +118,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nextjs-admin-${{ hashFiles('pnpm-lock.yaml') }}-
 
+      # Why not キーに ${{ env.ImageOS }} を直接書く: env コンテキストは workflow で定義した値しか持たず、
+      # ランナーの環境変数 ImageOS は空になる。
+      - name: Get runner image
+        id: runner-image
+        run: echo "image-os=$ImageOS" >> "$GITHUB_OUTPUT"
+
       - name: Cache Playwright browsers
         id: playwright-cache
         uses: actions/cache@v4
@@ -119,7 +131,7 @@ jobs:
           path: ~/.cache/ms-playwright
           # Why not runner.os だけ: runner.os は版を含まない "Linux" なので、OS の版を上げたときに
           # 別の版で入れたブラウザのキャッシュが当たってしまう。
-          key: ${{ runner.os }}-${{ env.ImageOS }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-${{ steps.runner-image.outputs.image-os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
