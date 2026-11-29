@@ -13,8 +13,12 @@ let account: SessionTestAccount;
 
 async function loginOnNewDevice(browser: Browser): Promise<Page> {
 	const page = await (await browser.newContext()).newPage();
-	await login(page, account.barManageId, account.password);
-	await expect(page).toHaveURL(new RegExp(`/bars/${account.barId}$`));
+	await login(
+		page,
+		account.barManageId,
+		account.password,
+		`/bars/${account.barId}`,
+	);
 	return page;
 }
 
