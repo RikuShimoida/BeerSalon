@@ -1,5 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
+import { resolveSafeNextPath } from "@/lib/auth/safe-redirect";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -8,9 +9,10 @@ export async function GET(request: NextRequest) {
 	const token_hash = requestUrl.searchParams.get("token_hash");
 	const type = requestUrl.searchParams.get("type") as EmailOtpType | null;
 	const isRecovery = type === "recovery";
-	const next =
-		requestUrl.searchParams.get("next") ||
-		(isRecovery ? "/password/reset" : "/signup/profile");
+	const next = resolveSafeNextPath(
+		requestUrl.searchParams.get("next"),
+		isRecovery ? "/password/reset" : "/signup/profile",
+	);
 
 	// Why not: Supabase ホスト型（production / preview）のサインアップ確認メールは
 	// PKCE フローの `?code=` で届くため、`token_hash` 分岐だけでは交換されずセッションが
