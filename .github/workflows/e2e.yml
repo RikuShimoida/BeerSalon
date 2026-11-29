@@ -7,7 +7,9 @@ on:
 
 jobs:
   e2e-web:
-    runs-on: ubuntu-latest
+    # Why not ubuntu-latest: Playwright 1.58 は ubuntu26.04 用の chromium を配布しておらず、
+    # ubuntu-latest が 26.04 に切り替わった時点で E2E が全滅した（#616）。Playwright を上げるまで固定する。
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54422/postgres
@@ -45,7 +47,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+          # Why not runner.os だけ: runner.os は版を含まない "Linux" なので、OS の版を上げたときに
+          # 別の版で入れたブラウザのキャッシュが当たってしまう。
+          key: ${{ runner.os }}-${{ env.ImageOS }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
@@ -70,7 +74,9 @@ jobs:
           retention-days: 7
 
   e2e-admin:
-    runs-on: ubuntu-latest
+    # Why not ubuntu-latest: Playwright 1.58 は ubuntu26.04 用の chromium を配布しておらず、
+    # ubuntu-latest が 26.04 に切り替わった時点で E2E が全滅した（#616）。Playwright を上げるまで固定する。
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54422/postgres
@@ -111,7 +117,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+          # Why not runner.os だけ: runner.os は版を含まない "Linux" なので、OS の版を上げたときに
+          # 別の版で入れたブラウザのキャッシュが当たってしまう。
+          key: ${{ runner.os }}-${{ env.ImageOS }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
