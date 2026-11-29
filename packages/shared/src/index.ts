@@ -11,19 +11,19 @@ export {
 } from "./format-date";
 export { logRequest } from "./middleware-logger";
 export {
+	type ResolveOriginOptions,
+	resolveOriginFromHeaders,
+} from "./request-origin";
+export {
 	buildContentSecurityPolicy,
 	buildSecurityHeaders,
 	type SecurityHeader,
 	type SecurityHeadersOptions,
 } from "./security-headers";
 export {
-	resolveOriginFromHeaders,
-	type ResolveOriginOptions,
-} from "./request-origin";
-export {
-	SHIZUOKA_PREFECTURE,
 	SHIZUOKA_CITIES,
-	SHIZUOKA_TOWNS,
 	SHIZUOKA_MUNICIPALITIES,
+	SHIZUOKA_PREFECTURE,
+	SHIZUOKA_TOWNS,
 	type ShizuokaMunicipality,
 } from "./shizuoka-municipalities";

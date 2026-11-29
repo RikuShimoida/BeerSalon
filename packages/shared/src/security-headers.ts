@@ -9,14 +9,22 @@ export type SecurityHeader = { key: string; value: string };
 
 // Google Maps JavaScript API が公式に案内している CSP の許可先（web のトップの地図で使う）。
 const GOOGLE_MAPS = {
-	script: ["https://maps.googleapis.com", "https://*.googleapis.com", "https://*.gstatic.com"],
+	script: [
+		"https://maps.googleapis.com",
+		"https://*.googleapis.com",
+		"https://*.gstatic.com",
+	],
 	img: [
 		"https://*.googleapis.com",
 		"https://*.gstatic.com",
 		"https://*.google.com",
 		"https://*.googleusercontent.com",
 	],
-	connect: ["https://*.googleapis.com", "https://*.google.com", "https://*.gstatic.com"],
+	connect: [
+		"https://*.googleapis.com",
+		"https://*.google.com",
+		"https://*.gstatic.com",
+	],
 	font: ["https://fonts.gstatic.com"],
 	style: ["https://fonts.googleapis.com"],
 	frame: ["https://*.google.com"],
@@ -143,7 +151,8 @@ export function buildContentSecurityPolicy(
 export function buildSecurityHeaders(
 	options: SecurityHeadersOptions,
 ): SecurityHeader[] {
-	const geolocation = options.app === "web" ? "geolocation=(self)" : "geolocation=()";
+	const geolocation =
+		options.app === "web" ? "geolocation=(self)" : "geolocation=()";
 	return [
 		{
 			key: "Content-Security-Policy",
