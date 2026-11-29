@@ -2,13 +2,13 @@
 
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
-import { POST_AUTHOR_SELECT } from "./public-user-select";
 import {
 	BAR_LIST_LIMIT,
 	FAVORITE_BAR_LIST_LIMIT,
 	USER_POST_LIST_LIMIT,
 	VIEW_HISTORY_LIST_LIMIT,
 } from "./list-limits";
+import { POST_AUTHOR_SELECT } from "./public-user-select";
 
 export async function getBars(params?: {
 	q?: string;
