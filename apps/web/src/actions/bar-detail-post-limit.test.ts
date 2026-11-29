@@ -108,3 +108,58 @@ describe("getBarDetail の投稿 take 上限", () => {
 		expect(result?.posts).toHaveLength(USER_POST_LIST_LIMIT);
 	});
 });
+
+describe("getBarDetail の投稿者の情報（Issue #611）", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockGetUser.mockResolvedValue({
+			data: { user: null },
+			error: null,
+		});
+	});
+
+	it("投稿者は id・nickname・profileImageUrl だけを select で取る", async () => {
+		mockBarFindUnique.mockResolvedValue(buildBar([]));
+
+		await getBarDetail("1");
+
+		const args = mockBarFindUnique.mock.calls[0][0];
+		expect(args.include.posts.include.user).toEqual({
+			select: { id: true, nickname: true, profileImageUrl: true },
+		});
+	});
+
+	it("戻り値の posts[].user に姓・名などの個人情報を含めない", async () => {
+		mockBarFindUnique.mockResolvedValue(
+			buildBar([
+				{
+					...buildPost(0),
+					user: {
+						id: "u1",
+						nickname: "nick-u1",
+						profileImageUrl: null,
+					},
+				},
+			]),
+		);
+
+		const result = await getBarDetail("1");
+
+		const user = result?.posts[0].user;
+		expect(user).toEqual({
+			id: "u1",
+			nickname: "nick-u1",
+			profileImageUrl: null,
+		});
+		for (const key of [
+			"lastName",
+			"firstName",
+			"birthday",
+			"gender",
+			"prefecture",
+			"userAuthId",
+		]) {
+			expect(user).not.toHaveProperty(key);
+		}
+	});
+});

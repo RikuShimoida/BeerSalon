@@ -217,3 +217,26 @@ describe("getBarDetail (Integration)", () => {
 		expect(bar.events.map((e) => e.title)).toContain("it-event-future");
 	});
 });
+
+// Issue #611: 店舗詳細の投稿者の情報は、クライアントコンポーネントへそのまま渡るため、
+// 取得した段階で姓・名などが入っていないことを実DBで確かめる。
+describe("getBarDetail の投稿者に個人情報を含めない (Integration)", () => {
+	it("posts[].user に姓・名・生年月日・userAuthId が含まれない", async () => {
+		mockGetUser.mockResolvedValueOnce({
+			data: { user: { id: alice.authUserId } },
+		});
+
+		const result = await getBarDetail(testBarId.toString());
+
+		const post = result?.posts.find((p) => p.userId === alice.userProfileId);
+		expect(post?.user).toEqual({
+			id: alice.userProfileId,
+			nickname: expect.any(String),
+			profileImageUrl: null,
+		});
+		const json = JSON.stringify(post?.user);
+		expect(json).not.toContain(`${INTEGRATION_TEST_PREFIX}last`);
+		expect(json).not.toContain(`${INTEGRATION_TEST_PREFIX}first`);
+		expect(json).not.toContain(alice.authUserId);
+	});
+});

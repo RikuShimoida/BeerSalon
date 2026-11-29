@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
+import { POST_AUTHOR_SELECT } from "./public-user-select";
 import {
 	BAR_LIST_LIMIT,
 	FAVORITE_BAR_LIST_LIMIT,
@@ -199,7 +200,7 @@ export async function getBarDetail(barId: string) {
 			},
 			posts: {
 				include: {
-					user: true,
+					user: { select: POST_AUTHOR_SELECT },
 					postImages: {
 						orderBy: {
 							sortOrder: "asc",

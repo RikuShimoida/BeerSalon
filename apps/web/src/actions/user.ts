@@ -8,6 +8,7 @@ import {
 	FOLLOWING_LIST_LIMIT,
 	USER_POST_LIST_LIMIT,
 } from "./list-limits";
+import { PUBLIC_USER_SELECT } from "./public-user-select";
 import {
 	TIMELINE_PAGE_SIZE,
 	type TimelineCursor,
@@ -80,8 +81,8 @@ export async function getFollowingUsers() {
 		where: {
 			followerId: userProfile.id,
 		},
-		include: {
-			followee: true,
+		select: {
+			followee: { select: PUBLIC_USER_SELECT },
 		},
 		orderBy: {
 			createdAt: "desc",
@@ -92,8 +93,6 @@ export async function getFollowingUsers() {
 	return followingRelations.map((relation) => ({
 		id: relation.followee.id,
 		nickname: relation.followee.nickname,
-		lastName: relation.followee.lastName,
-		firstName: relation.followee.firstName,
 	}));
 }
 
@@ -121,8 +120,8 @@ export async function getFollowerUsers() {
 		where: {
 			followeeId: userProfile.id,
 		},
-		include: {
-			follower: true,
+		select: {
+			follower: { select: PUBLIC_USER_SELECT },
 		},
 		orderBy: {
 			createdAt: "desc",
@@ -133,8 +132,6 @@ export async function getFollowerUsers() {
 	return followerRelations.map((relation) => ({
 		id: relation.follower.id,
 		nickname: relation.follower.nickname,
-		lastName: relation.follower.lastName,
-		firstName: relation.follower.firstName,
 	}));
 }
 
@@ -196,7 +193,8 @@ export async function getUserById(userId: string) {
 		where: {
 			id: userId,
 		},
-		include: {
+		select: {
+			...PUBLIC_USER_SELECT,
 			_count: {
 				select: {
 					following: true,
@@ -214,8 +212,6 @@ export async function getUserById(userId: string) {
 	return {
 		id: userProfile.id,
 		nickname: userProfile.nickname,
-		lastName: userProfile.lastName,
-		firstName: userProfile.firstName,
 		profileImageUrl: userProfile.profileImageUrl,
 		bio: userProfile.bio,
 		followingCount: userProfile._count.following,
@@ -399,8 +395,8 @@ export async function getUserFollowing(userId: string) {
 		where: {
 			followerId: userId,
 		},
-		include: {
-			followee: true,
+		select: {
+			followee: { select: PUBLIC_USER_SELECT },
 		},
 		orderBy: {
 			createdAt: "desc",
@@ -411,8 +407,6 @@ export async function getUserFollowing(userId: string) {
 	return followingRelations.map((relation) => ({
 		id: relation.followee.id,
 		nickname: relation.followee.nickname,
-		lastName: relation.followee.lastName,
-		firstName: relation.followee.firstName,
 	}));
 }
 
@@ -421,8 +415,8 @@ export async function getUserFollowers(userId: string) {
 		where: {
 			followeeId: userId,
 		},
-		include: {
-			follower: true,
+		select: {
+			follower: { select: PUBLIC_USER_SELECT },
 		},
 		orderBy: {
 			createdAt: "desc",
@@ -433,8 +427,6 @@ export async function getUserFollowers(userId: string) {
 	return followerRelations.map((relation) => ({
 		id: relation.follower.id,
 		nickname: relation.follower.nickname,
-		lastName: relation.follower.lastName,
-		firstName: relation.follower.firstName,
 	}));
 }
 
