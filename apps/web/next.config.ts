@@ -1,4 +1,8 @@
+import { buildSecurityHeaders } from "@beersalon/shared";
 import type { NextConfig } from "next";
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseHost = supabaseUrl ? new URL(supabaseUrl).hostname : undefined;
 
 const nextConfig: NextConfig = {
 	// Why not トップレベル serverActions: next@16 の NextConfig 型では serverActions は experimental 配下にあり、
@@ -8,12 +12,27 @@ const nextConfig: NextConfig = {
 			bodySizeLimit: "5mb",
 		},
 	},
+	// Why not middleware / vercel.json で付ける: middleware は分岐ごとに応答を返すので付け漏れやすく、
+	// vercel.json はローカルと CI の E2E で効かず検証できない。
+	async headers() {
+		return [
+			{
+				source: "/(.*)",
+				headers: buildSecurityHeaders({
+					app: "web",
+					supabaseUrl,
+					isDev: process.env.NODE_ENV === "development",
+					vercelEnv: process.env.VERCEL_ENV,
+				}),
+			},
+		];
+	},
 	images: {
 		remotePatterns: [
-			{
-				protocol: "https",
-				hostname: "**.supabase.co",
-			},
+			// Why not **.supabase.co: 他の Supabase プロジェクトの画像まで自分のオリジンから配信できてしまう。
+			...(supabaseHost?.endsWith(".supabase.co")
+				? [{ protocol: "https" as const, hostname: supabaseHost }]
+				: []),
 			{
 				protocol: "http",
 				hostname: "127.0.0.1",
@@ -28,8 +47,6 @@ const nextConfig: NextConfig = {
 				hostname: "placehold.co",
 			},
 		],
-		// ローカル開発環境ではプライベートIPへのアクセスを許可
-		dangerouslyAllowSVG: true,
 		unoptimized: process.env.NODE_ENV === "development",
 	},
 };

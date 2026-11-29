@@ -338,6 +338,30 @@ pnpm --filter @beersalon/web theme dark-taproom
 
 ---
 
+## 🛡 セキュリティヘッダー（web / admin）
+
+両アプリの `next.config.ts` の `headers()` で、全ルートに次のヘッダーを付ける。組み立ては `packages/shared/src/security-headers.ts` の `buildSecurityHeaders()` に1か所でまとめている（Issue #610）。
+
+| ヘッダー | 値 |
+|---|---|
+| `Content-Security-Policy` | 下の許可先だけを許す。最初から強制（Report-Only ではない） |
+| `X-Frame-Options` | `DENY`（CSP の `frame-ancestors 'none'` と同じく、他サイトへの埋め込みを禁止） |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` |
+| `Permissions-Policy` | web は `geolocation=(self)`、admin は `geolocation=()`。camera・microphone・payment・usb は両方とも禁止 |
+
+CSP の許可先:
+- 共通: 自分のオリジン、`NEXT_PUBLIC_SUPABASE_URL` のオリジン（画像・動画・通信。Realtime 用の ws/wss も）
+- web のみ: Google Maps（`*.googleapis.com` / `*.gstatic.com` / `*.google.com` / `*.googleusercontent.com`、worker の `blob:`）、`images.unsplash.com`・`placehold.co` の画像
+- 開発時のみ: `'unsafe-eval'` と `ws:`（React の開発版と HMR 用）
+- Vercel Preview のみ: `vercel.live` まわり（ツールバー用）
+- `upgrade-insecure-requests` は Supabase の URL が https のときだけ付ける（ローカルの `http://127.0.0.1:54421` の画像を読めるようにするため）
+
+**外部の読み込み先を増やすとき**は、`security-headers.ts` の許可先に足し、UT（`security-headers.test.ts`）と E2E（`apps/*/e2e|tests/security-headers.spec.ts` の「CSP 違反が起きない」）で確かめる。足し忘れると、その読み込みだけが黙って止まる（地図だけ真っ白など）。ブラウザのコンソールに `Refused to ...` が出ていないかを見るのが早い。
+
+---
+
 ## ✅ MVPに含める機能
 
 - ユーザー登録 / ログイン
