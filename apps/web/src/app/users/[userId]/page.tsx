@@ -66,9 +66,6 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
 								<h1 className="text-2xl font-bold text-card-foreground mb-2 tracking-tight">
 									{user.nickname}
 								</h1>
-								<p className="text-muted-foreground tracking-wide mb-2">
-									{user.lastName} {user.firstName}
-								</p>
 								{user.bio && (
 									<p className="text-sm text-muted-foreground whitespace-pre-wrap">
 										{user.bio}
