@@ -5,11 +5,26 @@ import {
 	isTokenUsable,
 	validateNewPassword,
 } from "@/lib/password-reset";
+import {
+	consumeRateLimit,
+	getClientIp,
+	RATE_LIMIT_POLICIES,
+	rateLimitedResponse,
+	rateLimitKey,
+} from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase";
 
 export async function POST(request: NextRequest) {
 	try {
 		const { token, password } = await request.json();
+
+		const limited = await consumeRateLimit(
+			rateLimitKey("reset", "ip", getClientIp(request.headers)),
+			RATE_LIMIT_POLICIES.resetByIp,
+		);
+		if (limited.limited) {
+			return rateLimitedResponse(limited);
+		}
 
 		if (!token || typeof token !== "string") {
 			return NextResponse.json(

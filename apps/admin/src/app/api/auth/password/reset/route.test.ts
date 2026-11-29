@@ -1,5 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const NOT_LIMITED = { limited: false, retryAfterSeconds: 0 };
+const mockConsumeRateLimit = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(NOT_LIMITED),
+);
+const mockPeekRateLimit = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(NOT_LIMITED),
+);
+const mockResetRateLimit = vi.fn((..._args: unknown[]) => Promise.resolve());
+vi.mock("@/lib/rate-limit", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/rate-limit")>()),
+	consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+	peekRateLimit: (...args: unknown[]) => mockPeekRateLimit(...args),
+	resetRateLimit: (...args: unknown[]) => mockResetRateLimit(...args),
+	getClientIp: () => "203.0.113.5",
+}));
+
 process.env.JWT_SECRET = "test-jwt-secret-for-unit-testing-purpose-only";
 
 const mockHashPassword = vi.fn();

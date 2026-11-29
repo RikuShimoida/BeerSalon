@@ -1,5 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const NOT_LIMITED = { limited: false, retryAfterSeconds: 0 };
+const mockConsumeRateLimit = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(NOT_LIMITED),
+);
+const mockPeekRateLimit = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(NOT_LIMITED),
+);
+const mockResetRateLimit = vi.fn((..._args: unknown[]) => Promise.resolve());
+vi.mock("@/lib/rate-limit", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/rate-limit")>()),
+	consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+	peekRateLimit: (...args: unknown[]) => mockPeekRateLimit(...args),
+	resetRateLimit: (...args: unknown[]) => mockResetRateLimit(...args),
+	getClientIp: () => "203.0.113.5",
+}));
+
 // Why not: auth.ts は import 時に JWT_SECRET の存在チェックを行うため、
 //          login route から逆参照される時点で環境変数が必要。
 process.env.JWT_SECRET = "test-jwt-secret-for-unit-testing-purpose-only";
@@ -99,6 +115,16 @@ describe("POST /api/auth/login", () => {
 
 		expect(response.status).toBe(401);
 		expect(body.error).toBe("店舗IDまたはパスワードが正しくありません");
+		// Issue #608: 失敗は店舗IDと IP の両方で数える
+		expect(mockConsumeRateLimit).toHaveBeenCalledWith(
+			"login:id:test-bar",
+			expect.objectContaining({ limit: 5 }),
+		);
+		expect(mockConsumeRateLimit).toHaveBeenCalledWith(
+			expect.stringMatching(/^login:ip:/),
+			expect.objectContaining({ limit: 20 }),
+		);
+		expect(mockResetRateLimit).not.toHaveBeenCalled();
 	});
 
 	it("承認待ち（approval_status=pending）の場合 403 を返し、setAuthCookie は呼ばれない", async () => {
@@ -185,6 +211,9 @@ describe("POST /api/auth/login", () => {
 			barId: 1,
 		});
 		expect(mockSetAuthCookie).toHaveBeenCalledWith("dummy-jwt-token");
+		// Issue #608: 成功は数えず、その店舗IDの失敗回数を消す
+		expect(mockConsumeRateLimit).not.toHaveBeenCalled();
+		expect(mockResetRateLimit).toHaveBeenCalledWith("login:id:test-bar");
 	});
 
 	it("JSON パース失敗など想定外エラー時は 500 を返す", async () => {

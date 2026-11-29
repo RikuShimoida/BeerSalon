@@ -24,6 +24,9 @@ const ADMIN_BASE_URL =
 export default defineConfig({
 	testDir: "./tests",
 
+	// Issue #608: 前回の実行で残った試行回数のカウンタで、無関係な spec が 429 になるのを防ぐ
+	globalSetup: "./tests/global-setup.ts",
+
 	// テストのタイムアウト設定
 	timeout: 30000,
 

@@ -1,5 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { createToken, setAuthCookie, verifyPassword } from "@/lib/auth";
+import {
+	consumeRateLimit,
+	firstLimited,
+	getClientIp,
+	peekRateLimit,
+	RATE_LIMIT_POLICIES,
+	rateLimitedResponse,
+	rateLimitKey,
+	resetRateLimit,
+} from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { AdminUser } from "@/types/database";
 
@@ -11,6 +21,25 @@ export async function POST(request: NextRequest) {
 			return NextResponse.json({ error: "入力してください" }, { status: 400 });
 		}
 
+		const idKey = rateLimitKey("login", "id", String(barManageId));
+		const ipKey = rateLimitKey("login", "ip", getClientIp(request.headers));
+		// Why not 試行のたびに数える: 打ち間違い数回で本人が締め出されないよう、数えるのは失敗だけにする。
+		// 照合の前に今の失敗回数を見て、上限に達していれば正しいパスワードでも通さない。
+		const limited = firstLimited(
+			await Promise.all([
+				peekRateLimit(idKey, RATE_LIMIT_POLICIES.loginById),
+				peekRateLimit(ipKey, RATE_LIMIT_POLICIES.loginByIp),
+			]),
+		);
+		if (limited.limited) {
+			return rateLimitedResponse(limited);
+		}
+		const recordFailure = () =>
+			Promise.all([
+				consumeRateLimit(idKey, RATE_LIMIT_POLICIES.loginById),
+				consumeRateLimit(ipKey, RATE_LIMIT_POLICIES.loginByIp),
+			]);
+
 		const { data: user, error } = await supabaseAdmin
 			.from("admin_users")
 			.select("*")
@@ -19,6 +48,7 @@ export async function POST(request: NextRequest) {
 			.single<AdminUser>();
 
 		if (error || !user) {
+			await recordFailure();
 			return NextResponse.json(
 				{ error: "店舗IDまたはパスワードが正しくありません" },
 				{ status: 401 },
@@ -27,6 +57,7 @@ export async function POST(request: NextRequest) {
 
 		const isValid = await verifyPassword(password, user.password_hash);
 		if (!isValid) {
+			await recordFailure();
 			return NextResponse.json(
 				{ error: "店舗IDまたはパスワードが正しくありません" },
 				{ status: 401 },
@@ -48,6 +79,8 @@ export async function POST(request: NextRequest) {
 				{ status: 403 },
 			);
 		}
+
+		await resetRateLimit(idKey);
 
 		const token = await createToken(user);
 
