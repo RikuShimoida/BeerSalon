@@ -1,4 +1,22 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+const mockCreateSession = vi.fn((..._args: unknown[]) =>
+	Promise.resolve("jti-new"),
+);
+const mockRevokeSession = vi.fn((..._args: unknown[]) => Promise.resolve());
+const mockRevokeUserSessions = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(),
+);
+const mockLoadSessionUser = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(null as unknown),
+);
+vi.mock("@/lib/session", () => ({
+	SESSION_MAX_AGE_SECONDS: 60 * 60 * 24 * 7,
+	createSession: (...args: unknown[]) => mockCreateSession(...args),
+	revokeSession: (...args: unknown[]) => mockRevokeSession(...args),
+	revokeUserSessions: (...args: unknown[]) => mockRevokeUserSessions(...args),
+	loadSessionUser: (...args: unknown[]) => mockLoadSessionUser(...args),
+}));
 
 // Why not: auth.ts は import 時に JWT_SECRET の存在チェックを行うため、
 //          import より前に環境変数を仕込む必要がある。
@@ -35,30 +53,19 @@ describe("hashPassword / verifyPassword", () => {
 });
 
 describe("createToken / verifyToken", () => {
-	const user = {
-		id: "11111111-1111-1111-1111-111111111111",
-		bar_manage_id: "test-bar",
-		name: "テストオーナー",
-		role: "bar_owner" as const,
-		bar_id: 1,
-		password_hash: "irrelevant-for-token",
-		contact_email: null,
-		contact_phone: null,
-		approval_status: "approved" as const,
-		is_active: true,
-		created_at: "2024-01-01T00:00:00Z",
-		updated_at: "2024-01-01T00:00:00Z",
-	};
+	const userId = "11111111-1111-1111-1111-111111111111";
+	const jti = "22222222-2222-2222-2222-222222222222";
 
-	it("createToken で生成したトークンが verifyToken で検証できる", async () => {
-		const token = await authModule.createToken(user);
+	it("createToken で生成したトークンが verifyToken で検証でき、本人とセッション（jti）だけを持つ", async () => {
+		const token = await authModule.createToken(userId, jti);
 		const payload = await authModule.verifyToken(token);
 
 		expect(payload).not.toBeNull();
-		expect(payload?.id).toBe(user.id);
-		expect(payload?.barManageId).toBe(user.bar_manage_id);
-		expect(payload?.role).toBe(user.role);
-		expect(payload?.barId).toBe(user.bar_id);
+		expect(payload?.id).toBe(userId);
+		expect(payload?.jti).toBe(jti);
+		// Issue #609: 権限や店舗は DB の最新値を見るため、トークンには入れない
+		expect(payload).not.toHaveProperty("role");
+		expect(payload).not.toHaveProperty("barId");
 	});
 
 	it("不正なトークン文字列を verifyToken に渡すと null が返る", async () => {

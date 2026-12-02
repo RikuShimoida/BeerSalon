@@ -798,6 +798,33 @@ BeerSalonAdmin（管理画面）専用のテーブル。ユーザー向けアプ
 
 ---
 
+### 8-2-2. admin_sessions
+
+管理画面のログインセッション（Issue #609）。JWT の `jti` がこの行の id を指す。毎リクエストでこの行を確かめ、失効・期限切れなら通さない。
+
+- **Table name:** `admin_sessions`
+- **Description:** ログイン1回ごとのセッション（端末ごとに失効できる）
+
+#### Columns
+
+| Column        | Type        | Constraints                                      | Description |
+|---------------|-------------|--------------------------------------------------|-------------|
+| id            | uuid        | PK, default gen_random_uuid()                    | セッションID（JWT の `jti`） |
+| admin_user_id | uuid        | NOT NULL, FK → admin_users(id) ON DELETE CASCADE | ログインしたユーザー |
+| expires_at    | timestamptz | NOT NULL                                         | 有効期限（ログインから7日。JWT と同じ） |
+| revoked_at    | timestamptz | NULLABLE                                         | 失効日時（ログアウト・パスワード変更など。有効なら NULL） |
+| created_at    | timestamptz | NOT NULL DEFAULT now()                           | 作成日時 |
+
+**インデックス**:
+- `admin_user_id`
+
+**運用ルール**:
+- 有効なのは「`revoked_at` が NULL ∧ `expires_at` が未来 ∧ ユーザーが `is_active=true` ∧ `approval_status='approved'`」のときだけ
+- ログイン時に、そのユーザーの期限切れの行を消してから新しい行を作る
+- RLS 有効化（deny-by-default）。管理画面は `supabaseAdmin`（service_role）経由で使う
+
+---
+
 ### 8-3. subscription_plans
 
 サブスクリプションプラン定義。

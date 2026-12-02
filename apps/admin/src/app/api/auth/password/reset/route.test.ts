@@ -1,5 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockCreateSession = vi.fn((..._args: unknown[]) =>
+	Promise.resolve("jti-new"),
+);
+const mockRevokeSession = vi.fn((..._args: unknown[]) => Promise.resolve());
+const mockRevokeUserSessions = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(),
+);
+const mockLoadSessionUser = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(null as unknown),
+);
+vi.mock("@/lib/session", () => ({
+	SESSION_MAX_AGE_SECONDS: 60 * 60 * 24 * 7,
+	createSession: (...args: unknown[]) => mockCreateSession(...args),
+	revokeSession: (...args: unknown[]) => mockRevokeSession(...args),
+	revokeUserSessions: (...args: unknown[]) => mockRevokeUserSessions(...args),
+	loadSessionUser: (...args: unknown[]) => mockLoadSessionUser(...args),
+}));
 const NOT_LIMITED = { limited: false, retryAfterSeconds: 0 };
 const mockConsumeRateLimit = vi.fn((..._args: unknown[]) =>
 	Promise.resolve(NOT_LIMITED),
@@ -130,6 +147,7 @@ describe("POST /api/auth/password/reset", () => {
 		);
 		expect(response.status).toBe(400);
 		expect(usersUpdate).not.toHaveBeenCalled();
+		expect(mockRevokeUserSessions).not.toHaveBeenCalled();
 	});
 
 	it("有効なトークンなら password_hash を更新し、トークンを used_at 記録して 200 を返す", async () => {
@@ -161,6 +179,8 @@ describe("POST /api/auth/password/reset", () => {
 		expect(usedAtArg.used_at).toBeTruthy();
 		// 平文トークンではなくハッシュで検索している（DBに平文を残さない設計の担保）
 		void hashResetToken(plainToken);
+		// Issue #609: 再設定したユーザーの全端末を締め出す
+		expect(mockRevokeUserSessions).toHaveBeenCalledWith("user-1");
 	});
 
 	it("password_hash 更新に失敗したら 500 を返し、トークンは使用済みにしない", async () => {
@@ -178,6 +198,31 @@ describe("POST /api/auth/password/reset", () => {
 			createMockRequest({ token: "valid-token", password: "newpass123" }),
 		);
 		expect(response.status).toBe(500);
+		expect(tokenUpdate).not.toHaveBeenCalled();
+	});
+
+	it("ログイン中の端末を締め出せなかったら 500 を返し、トークンは使用済みにしない（再試行できる）", async () => {
+		const { usersUpdate, tokenUpdate } = setupSupabase({
+			tokenRecord: {
+				id: "token-1",
+				admin_user_id: "user-1",
+				expires_at: futureExpiry,
+				used_at: null,
+			},
+		});
+		mockRevokeUserSessions.mockRejectedValueOnce(new Error("db down"));
+
+		const response = await POST(
+			createMockRequest({ token: "valid-token", password: "newpass123" }),
+		);
+		const body = await response.json();
+
+		expect(response.status).toBe(500);
+		expect(body.error).toBe(
+			"ログイン中の端末を締め出せませんでした。時間をおいて、もう一度お試しください",
+		);
+		expect(usersUpdate).toHaveBeenCalledTimes(1);
+		expect(mockRevokeUserSessions).toHaveBeenCalledWith("user-1");
 		expect(tokenUpdate).not.toHaveBeenCalled();
 	});
 

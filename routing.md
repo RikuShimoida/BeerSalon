@@ -460,6 +460,12 @@ Beer Salon の画面遷移・URL 設計をまとめたドキュメント。
 - 未ログインでアクセス可能なページ: `/login`、`/bars/register`（店舗セルフサーブ登録）、`/password/forgot`・`/password/reset`（パスワード再設定）
 - それ以外はすべてログイン必須（未ログイン時は `/login` へリダイレクト）
 - 認証方式: カスタムJWT認証（jose + bcryptjs）。Supabase Auth は不使用
+- ログイン状態（Issue #609）: ログインごとに `admin_sessions` に行を作り、JWT（Cookie `admin-token`、7日）にはユーザーID とその行の id（`jti`）だけを入れる。middleware と `getCurrentUser()` は毎リクエストでセッション行とユーザーを DB で確かめ、権限（`role`）・店舗（`bar_id`）も DB の最新値を使う
+  - 次のどれかに当たれば未ログイン扱い: セッションが失効済み・期限切れ／ユーザーが `is_active=false`／`approval_status` が `approved` 以外／`jti` のない旧形式のトークン
+  - 未ログイン扱いのとき: 画面は `/login` へ移して Cookie を消す。保護された API は 401（`{ error: "認証されていません" }`）を返す
+  - DB に問い合わせられないとき（Supabase の一時的な障害など）は未ログイン扱いにしない: Cookie は消さず、保護された画面は `/login` へ移さずに 503 のエラーページ、保護された API は 503（`{ error: "ログイン状態を確認できませんでした。時間をおいて、もう一度お試しください" }`）を返す。`/login`・`/bars/register` はそのまま表示する
+  - 失効させる操作: ログアウト（その端末だけ）／本人のパスワード変更（今の端末以外すべて）／管理者による他人のパスワード変更・パスワード再設定（そのユーザーの全端末）
+  - 失効に失敗したとき: パスワード変更（`PUT /api/bars/[barId]/admin-user`）とパスワード再設定（`POST /api/auth/password/reset`）は成功扱いにせず 500 を返す。再設定はトークンを使用済みにしないので、同じリンクでやり直せる。ログアウトは Cookie の削除を優先し、失効の失敗では止めない
 - ログイン後の共通レイアウト:
   - ヘッダー: ロゴ「Beer Salon Admin」/ ログアウト
   - サイドナビ（PC）/ ハンバーガーメニュー（モバイル）

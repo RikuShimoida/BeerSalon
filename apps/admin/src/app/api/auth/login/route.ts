@@ -10,6 +10,7 @@ import {
 	releaseRateLimit,
 	resetRateLimit,
 } from "@/lib/rate-limit";
+import { createSession } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { AdminUser } from "@/types/database";
 
@@ -80,7 +81,8 @@ export async function POST(request: NextRequest) {
 			);
 		}
 
-		const token = await createToken(user);
+		const jti = await createSession(user.id);
+		const token = await createToken(user.id, jti);
 
 		await setAuthCookie(token);
 

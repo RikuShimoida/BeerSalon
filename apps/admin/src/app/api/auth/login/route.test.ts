@@ -1,6 +1,23 @@
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockCreateSession = vi.fn((..._args: unknown[]) =>
+	Promise.resolve("jti-new"),
+);
+const mockRevokeSession = vi.fn((..._args: unknown[]) => Promise.resolve());
+const mockRevokeUserSessions = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(),
+);
+const mockLoadSessionUser = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(null as unknown),
+);
+vi.mock("@/lib/session", () => ({
+	SESSION_MAX_AGE_SECONDS: 60 * 60 * 24 * 7,
+	createSession: (...args: unknown[]) => mockCreateSession(...args),
+	revokeSession: (...args: unknown[]) => mockRevokeSession(...args),
+	revokeUserSessions: (...args: unknown[]) => mockRevokeUserSessions(...args),
+	loadSessionUser: (...args: unknown[]) => mockLoadSessionUser(...args),
+}));
 const NOT_LIMITED = { limited: false, retryAfterSeconds: 0 };
 const mockConsumeRateLimit = vi.fn((..._args: unknown[]) =>
 	Promise.resolve(NOT_LIMITED),
@@ -226,6 +243,9 @@ describe("POST /api/auth/login", () => {
 			barId: 1,
 		});
 		expect(mockSetAuthCookie).toHaveBeenCalledWith("dummy-jwt-token");
+		// Issue #609: ログインごとにセッション行を作り、その jti でトークンを出す
+		expect(mockCreateSession).toHaveBeenCalledWith("user-1");
+		expect(mockCreateToken).toHaveBeenCalledWith("user-1", "jti-new");
 		// Issue #608: 照合の前に数えた分は、成功したら店舗IDは消し、IP は1回だけ取り消す
 		expect(mockConsumeRateLimit).toHaveBeenCalledTimes(2);
 		expect(mockResetRateLimit).toHaveBeenCalledWith(

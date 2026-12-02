@@ -465,6 +465,7 @@ model AdminUser {
   bar           Bar?     @relation(fields: [barId], references: [id], onDelete: SetNull)
 
   passwordResetTokens AdminPasswordResetToken[]
+  sessions            AdminSession[]
 
   @@index([barId])
   @@map("admin_users")
@@ -483,6 +484,19 @@ model AdminPasswordResetToken {
   @@index([adminUserId])
   @@index([tokenHash])
   @@map("admin_password_reset_tokens")
+}
+
+/// 管理画面のログインセッション（Issue #609）。JWT の jti がこの id を指し、失効・期限切れを毎リクエストで確かめる
+model AdminSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  adminUserId String    @map("admin_user_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  adminUser   AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@map("admin_sessions")
 }
 
 /// 管理画面の認証まわりの試行回数（Issue #608）。consume_admin_rate_limit 関数で1回ずつ数える
