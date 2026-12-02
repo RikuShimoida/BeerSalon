@@ -1,4 +1,19 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const NOT_LIMITED = { limited: false, retryAfterSeconds: 0 };
+const mockConsumeRateLimit = vi.fn((..._args: unknown[]) =>
+	Promise.resolve(NOT_LIMITED),
+);
+const mockResetRateLimit = vi.fn((..._args: unknown[]) => Promise.resolve());
+const mockReleaseRateLimit = vi.fn((..._args: unknown[]) => Promise.resolve());
+vi.mock("@/lib/rate-limit", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/rate-limit")>()),
+	consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+	resetRateLimit: (...args: unknown[]) => mockResetRateLimit(...args),
+	releaseRateLimit: (...args: unknown[]) => mockReleaseRateLimit(...args),
+	getClientIp: () => "203.0.113.5",
+}));
 
 // Why not: auth.ts は import 時に JWT_SECRET の存在チェックを行うため、
 //          login route から逆参照される時点で環境変数が必要。
@@ -21,6 +36,9 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 import { POST } from "@/app/api/auth/login/route";
+
+const sha256 = (value: string) =>
+	createHash("sha256").update(value).digest("hex");
 
 function createMockRequest(body: unknown): Parameters<typeof POST>[0] {
 	return {
@@ -57,6 +75,18 @@ describe("POST /api/auth/login", () => {
 
 		expect(response.status).toBe(400);
 		expect(body.error).toBe("入力してください");
+	});
+
+	it("barManageId が文字列でない場合は 400 を返し、回数を数えない", async () => {
+		const response = await POST(
+			createMockRequest({ barManageId: { $ne: "" }, password: "Test1234!@#" }),
+		);
+		const body = await response.json();
+
+		expect(response.status).toBe(400);
+		expect(body.error).toBe("入力してください");
+		expect(mockConsumeRateLimit).not.toHaveBeenCalled();
+		expect(mockSupabaseFrom).not.toHaveBeenCalled();
 	});
 
 	it("存在しない bar_manage_id（is_active=false 含む）の場合 401 を返す", async () => {
@@ -99,6 +129,17 @@ describe("POST /api/auth/login", () => {
 
 		expect(response.status).toBe(401);
 		expect(body.error).toBe("店舗IDまたはパスワードが正しくありません");
+		// Issue #608: 照合の前に店舗IDと IP の両方で数え、失敗なら取り消さない
+		expect(mockConsumeRateLimit).toHaveBeenCalledWith(
+			`login:id:${sha256("test-bar")}`,
+			expect.objectContaining({ limit: 5 }),
+		);
+		expect(mockConsumeRateLimit).toHaveBeenCalledWith(
+			expect.stringMatching(/^login:ip:/),
+			expect.objectContaining({ limit: 20 }),
+		);
+		expect(mockResetRateLimit).not.toHaveBeenCalled();
+		expect(mockReleaseRateLimit).not.toHaveBeenCalled();
 	});
 
 	it("承認待ち（approval_status=pending）の場合 403 を返し、setAuthCookie は呼ばれない", async () => {
@@ -185,6 +226,14 @@ describe("POST /api/auth/login", () => {
 			barId: 1,
 		});
 		expect(mockSetAuthCookie).toHaveBeenCalledWith("dummy-jwt-token");
+		// Issue #608: 照合の前に数えた分は、成功したら店舗IDは消し、IP は1回だけ取り消す
+		expect(mockConsumeRateLimit).toHaveBeenCalledTimes(2);
+		expect(mockResetRateLimit).toHaveBeenCalledWith(
+			`login:id:${sha256("test-bar")}`,
+		);
+		expect(mockReleaseRateLimit).toHaveBeenCalledWith(
+			`login:ip:${sha256("203.0.113.5")}`,
+		);
 	});
 
 	it("JSON パース失敗など想定外エラー時は 500 を返す", async () => {

@@ -5,6 +5,14 @@ import {
 	generateResetToken,
 	NEUTRAL_FORGOT_MESSAGE,
 } from "@/lib/password-reset";
+import {
+	consumeRateLimit,
+	firstLimited,
+	getClientIp,
+	RATE_LIMIT_POLICIES,
+	rateLimitedResponse,
+	rateLimitKey,
+} from "@/lib/rate-limit";
 import { resolveRequestOrigin } from "@/lib/request-origin";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { AdminUser } from "@/types/database";
@@ -18,6 +26,24 @@ export async function POST(request: NextRequest) {
 				{ error: "店舗IDを入力してください" },
 				{ status: 400 },
 			);
+		}
+
+		// Why not 登録の有無を見てから数える: 存在する ID だけが 429 になると、429 から登録の有無が分かる。
+		// 登録を確かめる前に、どの ID でも同じ条件で数える。
+		const limited = firstLimited(
+			await Promise.all([
+				consumeRateLimit(
+					rateLimitKey("forgot", "id", barManageId),
+					RATE_LIMIT_POLICIES.forgotById,
+				),
+				consumeRateLimit(
+					rateLimitKey("forgot", "ip", getClientIp(request.headers)),
+					RATE_LIMIT_POLICIES.forgotByIp,
+				),
+			]),
+		);
+		if (limited.limited) {
+			return rateLimitedResponse(limited);
 		}
 
 		// Why not: ユーザー列挙攻撃を防ぐため、店舗IDの登録有無・contact_email の有無に
