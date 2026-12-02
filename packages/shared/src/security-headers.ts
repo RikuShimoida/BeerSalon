@@ -64,10 +64,14 @@ export function buildContentSecurityPolicy(
 	const supabase = parseSupabaseOrigin(options.supabaseUrl);
 	const supabaseOrigin = supabase.origin;
 	const supabaseWs = `${supabase.protocol === "https:" ? "wss:" : "ws:"}//${supabase.host}`;
+	const pick = <T>(cond: boolean, values: T[]): T[] => (cond ? values : []);
 	const isWeb = options.app === "web";
 	const isPreview = options.vercelEnv === "preview";
-
-	const pick = <T>(cond: boolean, values: T[]): T[] => (cond ? values : []);
+	// Why not 自プロジェクトだけ: DB に別プロジェクトで保存した画像 URL が残っていても表示を壊さないため（#623 レビュー）。
+	// 通信先（connect-src）は自プロジェクトに絞ったままにする。
+	const storedFileHosts = pick(supabase.protocol === "https:", [
+		"https://*.supabase.co",
+	]);
 
 	const directives: [string, string[]][] = [
 		["default-src", ["'self'"]],
@@ -99,11 +103,12 @@ export function buildContentSecurityPolicy(
 				"data:",
 				"blob:",
 				supabaseOrigin,
+				...storedFileHosts,
 				...pick(isWeb, [...WEB_IMAGE_HOSTS, ...GOOGLE_MAPS.img]),
 				...pick(isPreview, VERCEL_PREVIEW.img),
 			],
 		],
-		["media-src", ["'self'", "blob:", supabaseOrigin]],
+		["media-src", ["'self'", "blob:", supabaseOrigin, ...storedFileHosts]],
 		[
 			"font-src",
 			[

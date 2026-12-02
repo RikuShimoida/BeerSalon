@@ -2,7 +2,6 @@ import { buildSecurityHeaders } from "@beersalon/shared";
 import type { NextConfig } from "next";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseHost = supabaseUrl ? new URL(supabaseUrl).hostname : undefined;
 
 const nextConfig: NextConfig = {
 	// Why not middleware / vercel.json で付ける: middleware は分岐ごとに応答を返すので付け漏れやすく、
@@ -27,10 +26,11 @@ const nextConfig: NextConfig = {
 				hostname: "127.0.0.1",
 				port: "54421",
 			},
-			// Why not **.supabase.co: 他の Supabase プロジェクトの画像まで自分のオリジンから配信できてしまう。
-			...(supabaseHost?.endsWith(".supabase.co")
-				? [{ protocol: "https" as const, hostname: supabaseHost }]
-				: []),
+			// Why not 自プロジェクトのホストだけ: DB に別プロジェクトで保存した画像 URL が残っていると表示が壊れるため（#623 レビュー）。
+			{
+				protocol: "https",
+				hostname: "**.supabase.co",
+			},
 		],
 		unoptimized: process.env.NODE_ENV === "development",
 	},

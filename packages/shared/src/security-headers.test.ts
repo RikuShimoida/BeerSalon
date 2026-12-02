@@ -87,18 +87,27 @@ describe("buildContentSecurityPolicy", () => {
 		expect(d.get("connect-src")).toContain("ws:");
 	});
 
-	it("https の Supabase なら upgrade-insecure-requests を付け、画像・動画・通信先に自プロジェクトだけを許可する", () => {
+	it("https の Supabase なら upgrade-insecure-requests を付け、通信先は自プロジェクトだけに絞る", () => {
 		const csp = buildContentSecurityPolicy(PROD_WEB);
 		const d = directives(csp);
 		expect(d.has("upgrade-insecure-requests")).toBe(true);
-		for (const name of ["img-src", "media-src", "connect-src"]) {
-			expect(d.get(name)).toContain("https://abcdefgh.supabase.co");
-			expect(d.get(name)).not.toContain("https://*.supabase.co");
-		}
+		expect(d.get("connect-src")).toContain("https://abcdefgh.supabase.co");
 		expect(d.get("connect-src")).toContain("wss://abcdefgh.supabase.co");
+		expect(d.get("connect-src")).not.toContain("https://*.supabase.co");
 	});
 
-	it("ローカルの http Supabase なら upgrade-insecure-requests を付けず、そのオリジンを許可する", () => {
+	it.each([
+		"web",
+		"admin",
+	] as const)("%s: 保存済みの画像・動画は他の Supabase プロジェクトの URL でも読める", (app) => {
+		const d = directives(buildContentSecurityPolicy({ ...PROD_WEB, app }));
+		for (const name of ["img-src", "media-src"]) {
+			expect(d.get(name)).toContain("https://abcdefgh.supabase.co");
+			expect(d.get(name)).toContain("https://*.supabase.co");
+		}
+	});
+
+	it("ローカルの http Supabase なら upgrade-insecure-requests も *.supabase.co も付けず、そのオリジンを許可する", () => {
 		const d = directives(
 			buildContentSecurityPolicy({
 				...PROD_WEB,
@@ -108,6 +117,7 @@ describe("buildContentSecurityPolicy", () => {
 		expect(d.has("upgrade-insecure-requests")).toBe(false);
 		expect(d.get("img-src")).toContain("http://127.0.0.1:54421");
 		expect(d.get("media-src")).toContain("http://127.0.0.1:54421");
+		expect(d.get("img-src")).not.toContain("https://*.supabase.co");
 	});
 
 	it("web だけに Google Maps の読み込み先と blob の worker を許可する", () => {

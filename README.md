@@ -353,6 +353,7 @@ pnpm --filter @beersalon/web theme dark-taproom
 
 CSP の許可先:
 - 共通: 自分のオリジン、`NEXT_PUBLIC_SUPABASE_URL` のオリジン（画像・動画・通信。Realtime 用の ws/wss も）
+- 共通（Supabase が https のとき）: 画像・動画だけ `https://*.supabase.co` も許可する。DB に別プロジェクトで保存した画像 URL が残っていても表示を壊さないため。通信先（`connect-src`）は自プロジェクトだけに絞る。`next.config.ts` の `images.remotePatterns` も同じ理由で `**.supabase.co` のまま
 - web のみ: Google Maps（`*.googleapis.com` / `*.gstatic.com` / `*.google.com` / `*.googleusercontent.com`、worker の `blob:`）、`images.unsplash.com`・`placehold.co` の画像
 - 開発時のみ: `'unsafe-eval'` と `ws:`（React の開発版と HMR 用）
 - Vercel Preview のみ: `vercel.live` まわり（ツールバー用）
