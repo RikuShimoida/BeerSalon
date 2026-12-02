@@ -68,15 +68,30 @@ export async function POST(request: NextRequest) {
 			);
 		}
 
-		// Why not: 更新成功後にトークンを使用済みにする。先に used_at を立てると、更新が
-		// 失敗したときにトークンだけ失効してユーザーが再申請を強いられる。
+		// パスワードを知らない誰かがログインしたままにならないよう、そのユーザーの全端末を締め出す。
+		try {
+			await revokeUserSessions(tokenRecord.admin_user_id);
+		} catch (revokeError) {
+			// Why not 成功として返す: 乗っ取られた端末が生きたままなのに、本人には直ったように見えてしまう。
+			console.error(
+				"[password/reset] ログイン中の端末を締め出せませんでした",
+				revokeError,
+			);
+			return NextResponse.json(
+				{
+					error:
+						"ログイン中の端末を締め出せませんでした。時間をおいて、もう一度お試しください",
+				},
+				{ status: 500 },
+			);
+		}
+
+		// Why not: 更新と締め出しが済んでからトークンを使用済みにする。先に used_at を立てると、
+		// どちらかが失敗したときにトークンだけ失効してユーザーが再申請を強いられる。
 		await supabaseAdmin
 			.from("admin_password_reset_tokens")
 			.update({ used_at: new Date().toISOString() })
 			.eq("id", tokenRecord.id);
-
-		// パスワードを知らない誰かがログインしたままにならないよう、そのユーザーの全端末を締め出す。
-		await revokeUserSessions(tokenRecord.admin_user_id);
 
 		return NextResponse.json({ message: "パスワードを再設定しました" });
 	} catch (_error) {

@@ -11,6 +11,15 @@ export type SessionUser = {
 	barId: number | null;
 };
 
+// Why not DB エラーを null（未ログイン）で返す: 一時的な障害のたびに全員の Cookie が消え、
+// パスワード変更時は他の端末が締め出されないまま成功扱いになる。「取り消し済み」と区別して呼び出し元に知らせる。
+export class SessionStoreError extends Error {
+	constructor(message: string, options?: { cause?: unknown }) {
+		super(message, options);
+		this.name = "SessionStoreError";
+	}
+}
+
 export type SessionRow = {
 	id: string;
 	expires_at: string;
@@ -60,8 +69,9 @@ export async function loadSessionUser(
 		.eq("id", jti)
 		.maybeSingle<SessionRow>();
 	if (error) {
-		console.error("[session] セッションを読めませんでした", error);
-		return null;
+		throw new SessionStoreError("セッションを読めませんでした", {
+			cause: error,
+		});
 	}
 	return resolveSessionUser(data, now);
 }
@@ -118,6 +128,8 @@ export async function revokeUserSessions(
 	}
 	const { error } = await query;
 	if (error) {
-		console.error("[session] セッションを失効できませんでした", error);
+		throw new SessionStoreError("セッションを失効できませんでした", {
+			cause: error,
+		});
 	}
 }

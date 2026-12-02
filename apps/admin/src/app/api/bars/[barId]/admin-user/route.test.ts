@@ -95,4 +95,18 @@ describe("PUT /api/bars/[barId]/admin-user のパスワード変更（Issue #609
 		expect(mockUpdate).not.toHaveBeenCalled();
 		expect(mockRevokeUserSessions).not.toHaveBeenCalled();
 	});
+
+	it("ほかの端末のセッションを失効できなかったら、成功扱いにせず 500 を返す", async () => {
+		mockGetCurrentUser.mockResolvedValue({ id: "owner-1", role: "bar_owner" });
+		mockRevokeUserSessions.mockRejectedValueOnce(new Error("db down"));
+
+		const response = await changePassword();
+		const body = await response.json();
+
+		expect(response.status).toBe(500);
+		expect(body.error).toBe(
+			"パスワードは変更しましたが、ほかの端末のログインを取り消せませんでした。時間をおいて、新しいパスワードでもう一度変更してください",
+		);
+		expect(mockUpdate).toHaveBeenCalledTimes(1);
+	});
 });

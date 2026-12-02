@@ -16,6 +16,7 @@ vi.mock("@/lib/session", () => ({
 	revokeSession: (...args: unknown[]) => mockRevokeSession(...args),
 	revokeUserSessions: (...args: unknown[]) => mockRevokeUserSessions(...args),
 	loadSessionUser: (...args: unknown[]) => mockLoadSessionUser(...args),
+	SessionStoreError: class SessionStoreError extends Error {},
 }));
 
 vi.mock("@beersalon/shared", () => ({
@@ -27,6 +28,7 @@ vi.mock("@/lib/auth", () => ({
 	verifyToken: (...args: unknown[]) => mockVerifyToken(...args),
 }));
 
+import { SessionStoreError } from "@/lib/session";
 import { middleware } from "@/middleware";
 
 function createMockRequest(
@@ -237,5 +239,65 @@ describe("middleware: セッションの失効（Issue #609）", () => {
 
 		expect(response.status).toBe(307);
 		expect(response.headers.get("location")).toContain("/bars/7");
+	});
+});
+
+describe("middleware: DB に問い合わせられないとき（PR #625 レビュー指摘）", () => {
+	const dbDown = () => {
+		mockVerifyToken.mockResolvedValue({ jti: "jti-1" });
+		mockLoadSessionUser.mockRejectedValue(
+			new SessionStoreError("セッションを読めませんでした"),
+		);
+	};
+
+	it("保護されたページは /login へ移さず、Cookie を残したまま 503 を返す", async () => {
+		dbDown();
+
+		const response = await middleware(
+			createMockRequest("/bars/5", { "admin-token": "token" }),
+		);
+
+		expect(response.status).toBe(503);
+		expect(response.headers.get("location")).toBeNull();
+		expect(response.headers.get("set-cookie")).toBeNull();
+		expect(response.headers.get("content-type")).toContain("text/html");
+		expect(await response.text()).toContain(
+			"ログイン状態を確認できませんでした",
+		);
+	});
+
+	it("保護された API は 401 ではなく 503 を返し、Cookie を消さない", async () => {
+		dbDown();
+
+		const response = await middleware(
+			createMockRequest("/api/bars", { "admin-token": "token" }),
+		);
+
+		expect(response.status).toBe(503);
+		expect(response.headers.get("set-cookie")).toBeNull();
+		expect((await response.json()).error).toBe(
+			"ログイン状態を確認できませんでした。時間をおいて、もう一度お試しください",
+		);
+	});
+
+	it("/login は確かめられなくてもそのまま表示し、Cookie を消さない", async () => {
+		dbDown();
+
+		const response = await middleware(
+			createMockRequest("/login", { "admin-token": "token" }),
+		);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get("location")).toBeNull();
+		expect(response.headers.get("set-cookie")).toBeNull();
+	});
+
+	it("DB エラー以外の例外は握りつぶさずに投げる", async () => {
+		mockVerifyToken.mockResolvedValue({ jti: "jti-1" });
+		mockLoadSessionUser.mockRejectedValue(new Error("unexpected"));
+
+		await expect(
+			middleware(createMockRequest("/bars/5", { "admin-token": "token" })),
+		).rejects.toThrow("unexpected");
 	});
 });

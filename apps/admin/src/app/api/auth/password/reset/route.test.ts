@@ -190,6 +190,31 @@ describe("POST /api/auth/password/reset", () => {
 		expect(tokenUpdate).not.toHaveBeenCalled();
 	});
 
+	it("ログイン中の端末を締め出せなかったら 500 を返し、トークンは使用済みにしない（再試行できる）", async () => {
+		const { usersUpdate, tokenUpdate } = setupSupabase({
+			tokenRecord: {
+				id: "token-1",
+				admin_user_id: "user-1",
+				expires_at: futureExpiry,
+				used_at: null,
+			},
+		});
+		mockRevokeUserSessions.mockRejectedValueOnce(new Error("db down"));
+
+		const response = await POST(
+			createMockRequest({ token: "valid-token", password: "newpass123" }),
+		);
+		const body = await response.json();
+
+		expect(response.status).toBe(500);
+		expect(body.error).toBe(
+			"ログイン中の端末を締め出せませんでした。時間をおいて、もう一度お試しください",
+		);
+		expect(usersUpdate).toHaveBeenCalledTimes(1);
+		expect(mockRevokeUserSessions).toHaveBeenCalledWith("user-1");
+		expect(tokenUpdate).not.toHaveBeenCalled();
+	});
+
 	it("JSON パース失敗時は 500 を返す", async () => {
 		const request = {
 			json: () => Promise.reject(new Error("invalid json")),

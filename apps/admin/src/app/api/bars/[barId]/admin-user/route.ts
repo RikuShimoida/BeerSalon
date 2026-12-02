@@ -188,12 +188,27 @@ export async function PUT(
 			}
 
 			// 本人が変えたときは今の端末だけ残し、ほかの端末を締め出す。他人のパスワードを変えたときは全部切る。
-			await revokeUserSessions(adminUser.id, {
-				exceptJti:
-					adminUser.id === user.id
-						? ((await getCurrentJti()) ?? undefined)
-						: undefined,
-			});
+			try {
+				await revokeUserSessions(adminUser.id, {
+					exceptJti:
+						adminUser.id === user.id
+							? ((await getCurrentJti()) ?? undefined)
+							: undefined,
+				});
+			} catch (revokeError) {
+				// Why not 成功として返す: ほかの端末がログインしたままなのに、変更が済んだように見えてしまう。
+				console.error(
+					"[admin-user] ほかの端末のログインを取り消せませんでした",
+					revokeError,
+				);
+				return NextResponse.json(
+					{
+						error:
+							"パスワードは変更しましたが、ほかの端末のログインを取り消せませんでした。時間をおいて、新しいパスワードでもう一度変更してください",
+					},
+					{ status: 500 },
+				);
+			}
 
 			return NextResponse.json({ success: true });
 		}

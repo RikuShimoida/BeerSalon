@@ -1,8 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/supabase", () => ({ supabaseAdmin: {} }));
+const mockFrom = vi.fn();
+vi.mock("@/lib/supabase", () => ({
+	supabaseAdmin: { from: (...args: unknown[]) => mockFrom(...args) },
+}));
 
-import { resolveSessionUser, type SessionRow } from "./session";
+import {
+	loadSessionUser,
+	resolveSessionUser,
+	revokeUserSessions,
+	type SessionRow,
+	SessionStoreError,
+} from "./session";
 
 const now = new Date("2026-11-29T00:00:00Z");
 
@@ -89,5 +98,56 @@ describe("resolveSessionUser（Issue #609）", () => {
 			now,
 		);
 		expect(user).toMatchObject({ role: "admin", barId: null, name: "改名後" });
+	});
+});
+
+// select(...).eq(...).maybeSingle() と update(...).eq(...).is(...).neq(...) の両方に答える。
+function mockSessionsQuery(result: { data?: unknown; error: unknown }) {
+	const chain = Object.assign(Promise.resolve(result), {
+		select: () => chain,
+		update: () => chain,
+		eq: () => chain,
+		is: () => chain,
+		neq: () => chain,
+		maybeSingle: () => Promise.resolve(result),
+	});
+	mockFrom.mockReturnValue(chain);
+}
+
+describe("loadSessionUser（PR #625 レビュー指摘）", () => {
+	beforeEach(() => {
+		mockFrom.mockReset();
+	});
+
+	it("セッション行がなければ null（取り消し済みと同じ扱い）", async () => {
+		mockSessionsQuery({ data: null, error: null });
+		await expect(loadSessionUser("jti-1", now)).resolves.toBeNull();
+	});
+
+	it("DB に問い合わせられなければ null ではなく SessionStoreError を投げる", async () => {
+		mockSessionsQuery({ data: null, error: { message: "connection refused" } });
+		await expect(loadSessionUser("jti-1", now)).rejects.toBeInstanceOf(
+			SessionStoreError,
+		);
+	});
+});
+
+describe("revokeUserSessions（PR #625 レビュー指摘）", () => {
+	beforeEach(() => {
+		mockFrom.mockReset();
+	});
+
+	it("失効できたら何も投げない", async () => {
+		mockSessionsQuery({ error: null });
+		await expect(
+			revokeUserSessions("user-1", { exceptJti: "jti-1" }),
+		).resolves.toBeUndefined();
+	});
+
+	it("失効に失敗したら握りつぶさず SessionStoreError を投げる", async () => {
+		mockSessionsQuery({ error: { message: "connection refused" } });
+		await expect(revokeUserSessions("user-1")).rejects.toBeInstanceOf(
+			SessionStoreError,
+		);
 	});
 });
