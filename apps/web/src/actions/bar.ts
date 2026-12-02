@@ -8,6 +8,7 @@ import {
 	USER_POST_LIST_LIMIT,
 	VIEW_HISTORY_LIST_LIMIT,
 } from "./list-limits";
+import { POST_AUTHOR_SELECT } from "./public-user-select";
 
 export async function getBars(params?: {
 	q?: string;
@@ -199,7 +200,7 @@ export async function getBarDetail(barId: string) {
 			},
 			posts: {
 				include: {
-					user: true,
+					user: { select: POST_AUTHOR_SELECT },
 					postImages: {
 						orderBy: {
 							sortOrder: "asc",

@@ -17,7 +17,16 @@ vi.mock("@/lib/supabase/server", () => ({
 	}),
 }));
 
-import { followUser, getCurrentUser, unfollowUser } from "@/actions/user";
+import {
+	followUser,
+	getCurrentUser,
+	getFollowerUsers,
+	getFollowingUsers,
+	getUserById,
+	getUserFollowers,
+	getUserFollowing,
+	unfollowUser,
+} from "@/actions/user";
 
 const prisma = new PrismaClient({
 	adapter: new PrismaPg(
@@ -132,5 +141,70 @@ describe("フォロー数 / フォロワー数のカウント (Integration)", ()
 			data: { user: { id: alice.authUserId } },
 		});
 		await unfollowUser(bob.userProfileId);
+	});
+});
+
+// Issue #611: 他人の姓・名が戻り値に出ないことを、モックでなく実DBの取得結果で確かめる。
+describe("他人の情報に個人情報を含めない (Integration)", () => {
+	const LAST_NAME_MARKER = "it-pii-last-611";
+	const FIRST_NAME_MARKER = "it-pii-first-611";
+
+	beforeAll(async () => {
+		await prisma.userProfile.update({
+			where: { id: bob.userProfileId },
+			data: { lastName: LAST_NAME_MARKER, firstName: FIRST_NAME_MARKER },
+		});
+		await prisma.userProfile.update({
+			where: { id: alice.userProfileId },
+			data: { lastName: LAST_NAME_MARKER, firstName: FIRST_NAME_MARKER },
+		});
+		await prisma.userFollowRelation.create({
+			data: { followerId: alice.userProfileId, followeeId: bob.userProfileId },
+		});
+	});
+
+	afterAll(async () => {
+		await prisma.userFollowRelation.deleteMany({
+			where: { followerId: alice.userProfileId, followeeId: bob.userProfileId },
+		});
+	});
+
+	const expectNoMarker = (value: unknown) => {
+		const json = JSON.stringify(value);
+		expect(json).not.toContain(LAST_NAME_MARKER);
+		expect(json).not.toContain(FIRST_NAME_MARKER);
+	};
+
+	it("getUserById の戻り値に姓・名が含まれない", async () => {
+		const result = await getUserById(bob.userProfileId);
+
+		expect(result?.id).toBe(bob.userProfileId);
+		expectNoMarker(result);
+	});
+
+	it("getUserFollowing / getUserFollowers の戻り値に姓・名が含まれない", async () => {
+		const following = await getUserFollowing(alice.userProfileId);
+		const followers = await getUserFollowers(bob.userProfileId);
+
+		expect(following.map((u) => u.id)).toContain(bob.userProfileId);
+		expect(followers.map((u) => u.id)).toContain(alice.userProfileId);
+		expectNoMarker(following);
+		expectNoMarker(followers);
+	});
+
+	it("自分のフォロー一覧・フォロワー一覧でも、並ぶ他人の姓・名が含まれない", async () => {
+		mockGetUser.mockResolvedValueOnce({
+			data: { user: { id: alice.authUserId } },
+		});
+		const following = await getFollowingUsers();
+		mockGetUser.mockResolvedValueOnce({
+			data: { user: { id: bob.authUserId } },
+		});
+		const followers = await getFollowerUsers();
+
+		expect(following?.map((u) => u.id)).toContain(bob.userProfileId);
+		expect(followers?.map((u) => u.id)).toContain(alice.userProfileId);
+		expectNoMarker(following);
+		expectNoMarker(followers);
 	});
 });

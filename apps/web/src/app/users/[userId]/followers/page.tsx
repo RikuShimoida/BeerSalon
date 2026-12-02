@@ -55,9 +55,6 @@ export default async function UserFollowersPage({
 										<span className="text-card-foreground font-medium tracking-wide">
 											{follower.nickname}
 										</span>
-										<span className="text-sm text-muted-foreground tracking-wide">
-											{follower.lastName} {follower.firstName}
-										</span>
 									</div>
 									<svg
 										className="w-5 h-5 text-muted-foreground"
