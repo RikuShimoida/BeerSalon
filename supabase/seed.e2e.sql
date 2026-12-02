@@ -48,6 +48,12 @@ VALUES
   ('e2e-bar-owner', '$2b$10$kbf156FnRTV6aiy8gH54x.gI.6gm0j0nJc6CLbQEuQWtHyACfrxU.', 'E2E バーオーナー', 'bar_owner', 100001, true)
 ON CONFLICT (bar_manage_id) DO NOTHING;
 
+-- Issue #608: 試行回数の制限を確かめる専用ユーザー。わざと締め出すので、他の spec と共有しない
+INSERT INTO admin_users (bar_manage_id, password_hash, name, role, bar_id, is_active)
+VALUES
+  ('e2e-rate-limit', '$2b$10$kbf156FnRTV6aiy8gH54x.gI.6gm0j0nJc6CLbQEuQWtHyACfrxU.', 'E2E 回数制限確認用', 'bar_owner', 100001, true)
+ON CONFLICT (bar_manage_id) DO NOTHING;
+
 -- ============================================================
 -- 3. 検索/詳細に最低限必要なマスタ
 -- ============================================================

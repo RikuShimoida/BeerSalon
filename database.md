@@ -770,6 +770,32 @@ BeerSalonAdmin（管理画面）専用のテーブル。ユーザー向けアプ
 - パスワード更新成功後にのみ `used_at` を記録する（更新失敗時にトークンだけ失効させない）
 - RLS 有効化（deny-by-default）。管理画面は `supabaseAdmin`（service_role）経由で RLS をバイパスする
 
+### 8-2-1. admin_auth_rate_limits
+
+管理画面の認証まわり（login / bars/register / password/forgot / password/reset）の試行回数（Issue #608）。Vercel のサーバーレスではメモリ上で数えても効かないため、全インスタンスで共有できる DB に置く。
+
+- **Table name:** `admin_auth_rate_limits`
+- **Description:** key ごとの試行回数と時間枠の開始時刻
+
+#### Columns
+
+| Column            | Type        | Constraints | Description |
+|-------------------|-------------|-------------|-------------|
+| key               | text        | PK          | `<scope>:<id\|ip>:<値の SHA-256>`（例: `login:id:<店舗IDの SHA-256>`）。店舗IDも IP も SHA-256 にして保存する（IP を残さないため・任意の長さの入力でも key の長さを一定にするため） |
+| count             | integer     | NOT NULL    | 時間枠の中での回数 |
+| window_started_at | timestamptz | NOT NULL    | 時間枠の開始時刻 |
+| expires_at        | timestamptz | NOT NULL    | 時間枠の終了時刻（開始時刻＋時間枠の秒数）。インデックス `idx_admin_auth_rate_limits_expires_at` |
+
+**関数**（EXECUTE はどちらも service_role だけ）:
+- `consume_admin_rate_limit(p_key text, p_window_seconds integer, p_now timestamptz)`: `expires_at` を過ぎた行をすべて消してから、回数を1つ足して `(count, window_started_at)` を返す。時間枠が過ぎていれば 1 から数え直す。足し算は `INSERT ... ON CONFLICT DO UPDATE` の1文なので、同時に呼んでも数を取りこぼさない
+- `release_admin_rate_limit(p_key text)`: 回数を1つ減らす（0 より下げない）。ログインに成功したとき、IP ごとの回数から外すのに使う
+
+**運用ルール**:
+- RLS 有効化（deny-by-default）。管理画面は `supabaseAdmin`（service_role）経由で使う
+- 上限の値と数え方は routing.md 3-1 を参照
+- 古い行は `consume_admin_rate_limit` が呼ばれるたびに消す（key には利用者が入力した任意の店舗IDも入るため、残すと存在しない ID を送るだけで行が増え続ける）
+- 第三者がわざと失敗を重ねると、その店舗の本人もログイン（15分）・パスワード再設定の申請（1時間）ができなくなる。問い合わせがあれば、admin が `key` = `login:id:<店舗IDの SHA-256>`（再設定は `forgot:id:…`）の行を消すと解除できる
+
 ---
 
 ### 8-2-2. admin_sessions

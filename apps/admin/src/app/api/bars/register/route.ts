@@ -1,5 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { hashPassword } from "@/lib/auth";
+import {
+	consumeRateLimit,
+	getClientIp,
+	RATE_LIMIT_POLICIES,
+	rateLimitedResponse,
+	rateLimitKey,
+} from "@/lib/rate-limit";
 import { SHIZUOKA_PREFECTURE } from "@/lib/shizuoka-cities";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { Bar } from "@/types/database";
@@ -50,6 +57,16 @@ export async function POST(request: NextRequest) {
 				{ error: "電話番号を入力してください" },
 				{ status: 400 },
 			);
+		}
+
+		// Why not 入力チェックより前に数える: 入力の打ち間違いで上限に近づかないよう、形の正しい申し込みだけを数える。
+		// 重複チェックより前に置き、店舗IDの使用状況を総当たりで調べられないようにする。
+		const limited = await consumeRateLimit(
+			rateLimitKey("register", "ip", getClientIp(request.headers)),
+			RATE_LIMIT_POLICIES.registerByIp,
+		);
+		if (limited.limited) {
+			return rateLimitedResponse(limited);
 		}
 
 		// bar_manage_id の重複チェック（UX フィードバック用の事前チェック。最終的な一意性は UNIQUE 制約が担保する）

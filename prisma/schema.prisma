@@ -499,6 +499,17 @@ model AdminSession {
   @@map("admin_sessions")
 }
 
+/// 管理画面の認証まわりの試行回数（Issue #608）。consume_admin_rate_limit 関数で1回ずつ数える
+model AdminAuthRateLimit {
+  key             String   @id
+  count           Int
+  windowStartedAt DateTime @map("window_started_at") @db.Timestamptz(6)
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt], map: "idx_admin_auth_rate_limits_expires_at")
+  @@map("admin_auth_rate_limits")
+}
+
 /// 店舗イベント
 model BarEvent {
   id          BigInt    @id @default(autoincrement())
