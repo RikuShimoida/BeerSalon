@@ -6,8 +6,6 @@ export type RateLimitPolicy = { limit: number; windowSeconds: number };
 
 export type RateLimitResult = { limited: boolean; retryAfterSeconds: number };
 
-type RateLimitRecord = { count: number; windowStartedAt: Date };
-
 export const RATE_LIMIT_POLICIES = {
 	loginById: { limit: 5, windowSeconds: 15 * 60 },
 	loginByIp: { limit: 20, windowSeconds: 15 * 60 },
@@ -44,35 +42,14 @@ export function evaluateConsumed(
 	};
 }
 
-export function evaluatePeeked(
-	record: RateLimitRecord | null,
-	policy: RateLimitPolicy,
-	now: Date,
-): RateLimitResult {
-	if (!record) return NOT_LIMITED;
-	const windowEndsAt =
-		record.windowStartedAt.getTime() + policy.windowSeconds * 1000;
-	if (now.getTime() >= windowEndsAt || record.count < policy.limit) {
-		return NOT_LIMITED;
-	}
-	return {
-		limited: true,
-		retryAfterSeconds: secondsUntilWindowEnds(
-			record.windowStartedAt,
-			policy,
-			now,
-		),
-	};
-}
-
 export function rateLimitKey(
 	scope: string,
 	kind: "id" | "ip",
 	value: string,
 ): string {
-	// Why not IP をそのまま保存: 個人に結びつく情報を DB に残さないため、照合に足りるハッシュだけを持つ。
-	const subject =
-		kind === "ip" ? createHash("sha256").update(value).digest("hex") : value;
+	// Why not 値をそのまま保存: IP は個人に結びつく。店舗IDは利用者が入力した任意の文字列で、
+	// 長すぎると主キーの索引に入らず INSERT が失敗する。どちらも長さが一定のハッシュにする。
+	const subject = createHash("sha256").update(value).digest("hex");
 	return `${scope}:${kind}:${subject}`;
 }
 
@@ -109,29 +86,6 @@ export async function consumeRateLimit(
 	);
 }
 
-export async function peekRateLimit(
-	key: string,
-	policy: RateLimitPolicy,
-	now: Date = new Date(),
-): Promise<RateLimitResult> {
-	const { data, error } = await supabaseAdmin
-		.from("admin_auth_rate_limits")
-		.select("count, window_started_at")
-		.eq("key", key)
-		.maybeSingle<{ count: number; window_started_at: string }>();
-	if (error) {
-		console.error("[rate-limit] カウンタを読めませんでした", error);
-		return NOT_LIMITED;
-	}
-	return evaluatePeeked(
-		data
-			? { count: data.count, windowStartedAt: new Date(data.window_started_at) }
-			: null,
-		policy,
-		now,
-	);
-}
-
 export async function resetRateLimit(key: string): Promise<void> {
 	const { error } = await supabaseAdmin
 		.from("admin_auth_rate_limits")
@@ -139,6 +93,15 @@ export async function resetRateLimit(key: string): Promise<void> {
 		.eq("key", key);
 	if (error) {
 		console.error("[rate-limit] カウンタを消せませんでした", error);
+	}
+}
+
+export async function releaseRateLimit(key: string): Promise<void> {
+	const { error } = await supabaseAdmin.rpc("release_admin_rate_limit", {
+		p_key: key,
+	});
+	if (error) {
+		console.error("[rate-limit] カウンタを戻せませんでした", error);
 	}
 }
 

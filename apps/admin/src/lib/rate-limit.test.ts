@@ -5,7 +5,6 @@ vi.mock("@/lib/supabase", () => ({ supabaseAdmin: {} }));
 
 import {
 	evaluateConsumed,
-	evaluatePeeked,
 	getClientIp,
 	RATE_LIMIT_POLICIES,
 	rateLimitKey,
@@ -16,7 +15,7 @@ const start = new Date("2026-11-29T00:00:00Z");
 const secondsLater = (seconds: number) =>
 	new Date(start.getTime() + seconds * 1000);
 
-describe("evaluateConsumed（試行のたびに数える: register / forgot / reset）", () => {
+describe("evaluateConsumed（試行の前に数える: login / register / forgot / reset）", () => {
 	it("上限ちょうど（N 回目）は通す", () => {
 		expect(evaluateConsumed(5, start, policy, secondsLater(10)).limited).toBe(
 			false,
@@ -35,46 +34,17 @@ describe("evaluateConsumed（試行のたびに数える: register / forgot / re
 	});
 });
 
-describe("evaluatePeeked（失敗だけを数える login の事前判定）", () => {
-	it("記録がなければ通す", () => {
-		expect(evaluatePeeked(null, policy, secondsLater(0)).limited).toBe(false);
-	});
-
-	it("失敗が N-1 回なら通す", () => {
-		expect(
-			evaluatePeeked(
-				{ count: 4, windowStartedAt: start },
-				policy,
-				secondsLater(10),
-			).limited,
-		).toBe(false);
-	});
-
-	it("失敗が N 回に達していれば、次（N+1 回目）は止める", () => {
-		const result = evaluatePeeked(
-			{ count: 5, windowStartedAt: start },
-			policy,
-			secondsLater(60),
-		);
-		expect(result.limited).toBe(true);
-		expect(result.retryAfterSeconds).toBe(840);
-	});
-
-	it("時間枠を過ぎた記録は数えず、通す", () => {
-		expect(
-			evaluatePeeked(
-				{ count: 99, windowStartedAt: start },
-				policy,
-				secondsLater(900),
-			).limited,
-		).toBe(false);
-	});
-});
-
 describe("rateLimitKey", () => {
-	it("店舗IDはそのまま使う", () => {
+	it("店舗IDも SHA-256 にする", () => {
+		const hashed = createHash("sha256").update("fuji-beer-bar").digest("hex");
 		expect(rateLimitKey("login", "id", "fuji-beer-bar")).toBe(
-			"login:id:fuji-beer-bar",
+			`login:id:${hashed}`,
+		);
+	});
+
+	it("入力がどれだけ長くても key の長さは一定", () => {
+		expect(rateLimitKey("login", "id", "a".repeat(10_000))).toHaveLength(
+			"login:id:".length + 64,
 		);
 	});
 

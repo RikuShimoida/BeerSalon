@@ -8,12 +8,11 @@ vi.hoisted(() => {
 const LIMITED = { limited: true, retryAfterSeconds: 120 };
 const NOT_LIMITED = { limited: false, retryAfterSeconds: 0 };
 const mockConsumeRateLimit = vi.fn();
-const mockPeekRateLimit = vi.fn();
 vi.mock("@/lib/rate-limit", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/rate-limit")>()),
 	consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
-	peekRateLimit: (...args: unknown[]) => mockPeekRateLimit(...args),
 	resetRateLimit: vi.fn(),
+	releaseRateLimit: vi.fn(),
 	getClientIp: () => "203.0.113.5",
 }));
 
@@ -52,11 +51,10 @@ describe("上限に達したら 429 を返し、処理を進めない（Issue #6
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockConsumeRateLimit.mockResolvedValue(NOT_LIMITED);
-		mockPeekRateLimit.mockResolvedValue(NOT_LIMITED);
 	});
 
-	it("login: 店舗IDの失敗回数が上限なら、照合せずに 429", async () => {
-		mockPeekRateLimit.mockImplementation(async (key: string) =>
+	it("login: 店舗IDの試行回数が上限なら、照合せずに 429", async () => {
+		mockConsumeRateLimit.mockImplementation(async (key: string) =>
 			key.startsWith("login:id:") ? LIMITED : NOT_LIMITED,
 		);
 
@@ -64,14 +62,14 @@ describe("上限に達したら 429 を返し、処理を進めない（Issue #6
 			await call(login, { barManageId: "fuji-beer-bar", password: "x" }),
 		);
 		expect(mockSupabaseFrom).not.toHaveBeenCalled();
-		expect(mockPeekRateLimit).toHaveBeenCalledWith(
-			"login:id:fuji-beer-bar",
+		expect(mockConsumeRateLimit).toHaveBeenCalledWith(
+			expect.stringMatching(/^login:id:[0-9a-f]{64}$/),
 			RATE_LIMIT_POLICIES.loginById,
 		);
 	});
 
-	it("login: IP の失敗回数が上限でも 429", async () => {
-		mockPeekRateLimit.mockImplementation(async (key: string) =>
+	it("login: IP の試行回数が上限でも 429", async () => {
+		mockConsumeRateLimit.mockImplementation(async (key: string) =>
 			key.startsWith("login:ip:") ? LIMITED : NOT_LIMITED,
 		);
 

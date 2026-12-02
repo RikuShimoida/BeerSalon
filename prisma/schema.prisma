@@ -490,7 +490,9 @@ model AdminAuthRateLimit {
   key             String   @id
   count           Int
   windowStartedAt DateTime @map("window_started_at") @db.Timestamptz(6)
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz(6)
 
+  @@index([expiresAt], map: "idx_admin_auth_rate_limits_expires_at")
   @@map("admin_auth_rate_limits")
 }
 

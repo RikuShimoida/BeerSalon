@@ -16,6 +16,15 @@ function adminClient() {
 // Why not テストごとに必要な key だけ消す: ローカルで E2E を繰り返すと、同じ IP（localhost）からの
 // 申し込みや失敗が前回の実行分まで残り、上限に当たって無関係な spec が落ちる。
 export async function clearRateLimits(): Promise<void> {
+	// Why not 接続先を見ずに消す: 全行を消すので、誤って共有の dev / Preview の DB を向いていると本物のカウンタまで消える。
+	const { hostname } = new URL(
+		process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://unset",
+	);
+	if (hostname !== "127.0.0.1" && hostname !== "localhost") {
+		throw new Error(
+			`回数制限のカウンタはローカルの Supabase でだけ消せます（接続先: ${hostname}）`,
+		);
+	}
 	const { error } = await adminClient()
 		.from("admin_auth_rate_limits")
 		.delete()
