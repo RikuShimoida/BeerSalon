@@ -39,7 +39,7 @@ export function PostsTab({ posts, barId, barName }: PostsTabProps) {
 	return (
 		<div className="space-y-6">
 			{posts.map((post) => (
-				<div
+				<article
 					key={post.id}
 					className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
 				>
@@ -92,7 +92,7 @@ export function PostsTab({ posts, barId, barName }: PostsTabProps) {
 							initialIsLiked={post.isLikedByCurrentUser}
 						/>
 					</div>
-				</div>
+				</article>
 			))}
 		</div>
 	);

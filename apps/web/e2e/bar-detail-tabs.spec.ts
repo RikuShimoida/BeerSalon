@@ -198,32 +198,49 @@ test.describe("店舗詳細ページ", () => {
 			};
 			const likeButtonOf = (body: string) =>
 				page
-					.locator("div.border.rounded-lg")
+					.getByRole("article")
 					.filter({ hasText: body })
 					.getByRole("button", { name: /いいね/ });
+			const unlikeIfPressed = async (body: string) => {
+				const button = likeButtonOf(body);
+				if ((await button.getAttribute("aria-pressed")) === "true") {
+					await button.click();
+					await expect(button).toHaveAttribute("aria-pressed", "false");
+					await expect(button).toBeEnabled();
+				}
+			};
+			const postA = "E2E投稿A(100001)";
+			const postB = "E2E投稿B(100001)";
 
+			// Why not: E2E は共有のスモークユーザーでログインするため、前回の失敗で残ったいいねがあると
+			// 最初の「未いいね」の前提が崩れて落ち続ける。開始時に未いいねへ揃えてから検証する。
 			await openPostsTab();
-			const buttonA = likeButtonOf("E2E投稿A(100001)");
-			await expect(buttonA).toHaveAttribute("aria-pressed", "false");
-			const initialCount = Number(await buttonA.innerText());
+			await unlikeIfPressed(postA);
+			await unlikeIfPressed(postB);
 
-			await buttonA.click();
-			await expect(buttonA).toHaveAttribute("aria-pressed", "true");
-			await expect(buttonA).toBeEnabled();
+			try {
+				await openPostsTab();
+				const buttonA = likeButtonOf(postA);
+				await expect(buttonA).toHaveAttribute("aria-pressed", "false");
+				const initialCount = Number(await buttonA.innerText());
 
-			await openPostsTab();
-			const reloadedA = likeButtonOf("E2E投稿A(100001)");
-			await expect(reloadedA).toHaveAttribute("aria-pressed", "true");
-			await expect(reloadedA).toHaveText(String(initialCount + 1));
-			await expect(likeButtonOf("E2E投稿B(100001)")).toHaveAttribute(
-				"aria-pressed",
-				"false",
-			);
+				await buttonA.click();
+				await expect(buttonA).toHaveAttribute("aria-pressed", "true");
+				await expect(buttonA).toBeEnabled();
 
-			// Why not: 共有 DB にいいねを残すと、seed の件数を前提にする他のテストへ影響しうるため取り消して戻す
-			await reloadedA.click();
-			await expect(reloadedA).toHaveAttribute("aria-pressed", "false");
-			await expect(reloadedA).toBeEnabled();
+				await openPostsTab();
+				const reloadedA = likeButtonOf(postA);
+				await expect(reloadedA).toHaveAttribute("aria-pressed", "true");
+				await expect(reloadedA).toHaveText(String(initialCount + 1));
+				await expect(likeButtonOf(postB)).toHaveAttribute(
+					"aria-pressed",
+					"false",
+				);
+			} finally {
+				// Why not: 共有 DB にいいねを残すと、seed の件数を前提にする他のテストへ影響しうるため、失敗時も取り消して戻す
+				await openPostsTab();
+				await unlikeIfPressed(postA);
+			}
 		});
 	});
 
