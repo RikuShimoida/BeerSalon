@@ -324,13 +324,13 @@ export async function getBarDetail(barId: string) {
 			id: menu.id.toString(),
 			barId: menu.barId.toString(),
 		})),
-		posts: bar.posts.map((post) => ({
+		posts: bar.posts.map(({ postLikes, _count, ...post }) => ({
 			...post,
 			id: post.id.toString(),
 			barId: post.barId.toString(),
-			likeCount: post._count.postLikes,
-			isLikedByCurrentUser: Array.isArray(post.postLikes)
-				? post.postLikes.length > 0
+			likeCount: _count.postLikes,
+			isLikedByCurrentUser: Array.isArray(postLikes)
+				? postLikes.length > 0
 				: false,
 			postImages: post.postImages.map((img) => ({
 				...img,

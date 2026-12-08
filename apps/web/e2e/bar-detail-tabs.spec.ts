@@ -185,6 +185,48 @@ test.describe("店舗詳細ページ", () => {
 		});
 	});
 
+	test.describe("タグ付けされた投稿タブのいいね表示 (#631)", () => {
+		// getBarDetail が判定用の postLikes 行を戻り値から外した後も、
+		// 再読み込み後にいいね済み・件数が正しく表示されることを検証する。
+		test("いいねした投稿は再読み込み後もいいね済みで件数が1増え、他の投稿は未いいねのまま", async ({
+			page,
+		}) => {
+			const openPostsTab = async () => {
+				await page.goto("/bars/100001");
+				await page.getByRole("button", { name: "タグ付けされた投稿" }).click();
+				await expect(page.getByText("E2E投稿A(100001)")).toBeVisible();
+			};
+			const likeButtonOf = (body: string) =>
+				page
+					.locator("div.border.rounded-lg")
+					.filter({ hasText: body })
+					.getByRole("button", { name: /いいね/ });
+
+			await openPostsTab();
+			const buttonA = likeButtonOf("E2E投稿A(100001)");
+			await expect(buttonA).toHaveAttribute("aria-pressed", "false");
+			const initialCount = Number(await buttonA.innerText());
+
+			await buttonA.click();
+			await expect(buttonA).toHaveAttribute("aria-pressed", "true");
+			await expect(buttonA).toBeEnabled();
+
+			await openPostsTab();
+			const reloadedA = likeButtonOf("E2E投稿A(100001)");
+			await expect(reloadedA).toHaveAttribute("aria-pressed", "true");
+			await expect(reloadedA).toHaveText(String(initialCount + 1));
+			await expect(likeButtonOf("E2E投稿B(100001)")).toHaveAttribute(
+				"aria-pressed",
+				"false",
+			);
+
+			// Why not: 共有 DB にいいねを残すと、seed の件数を前提にする他のテストへ影響しうるため取り消して戻す
+			await reloadedA.click();
+			await expect(reloadedA).toHaveAttribute("aria-pressed", "false");
+			await expect(reloadedA).toBeEnabled();
+		});
+	});
+
 	test.describe("日時表示のタイムゾーン (#564)", () => {
 		// seed.e2e.sql が JST 08:00（= UTC 前日 23:00）固定のクーポン/イベントを投入する前提。
 		// timeZone 指定が漏れると、サーバー TZ が UTC の環境で日付が 2026/9/1 に巻き戻る。

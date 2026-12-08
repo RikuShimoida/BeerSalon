@@ -232,6 +232,33 @@ describe("getBarDetail を未ログインで呼ぶ (Integration / Issue #622)", 
 	});
 });
 
+describe("getBarDetail の投稿に判定用の行を含めない (Integration / Issue #631)", () => {
+	it("ログイン済みでいいねした投稿は isLikedByCurrentUser=true になり、postLikes と _count は返らない", async () => {
+		const post = await prisma.post.findFirstOrThrow({
+			where: { barId: testBarId, body: "it-bar-detail-post" },
+		});
+		const like = await prisma.postLike.create({
+			data: { postId: post.id, userId: alice.userProfileId },
+		});
+
+		try {
+			mockGetUser.mockResolvedValueOnce({
+				data: { user: { id: alice.authUserId } },
+			});
+
+			const result = await getBarDetail(testBarId.toString());
+
+			const liked = result?.posts.find((p) => p.id === post.id.toString());
+			expect(liked?.isLikedByCurrentUser).toBe(true);
+			expect(liked?.likeCount).toBe(1);
+			expect(liked).not.toHaveProperty("postLikes");
+			expect(liked).not.toHaveProperty("_count");
+		} finally {
+			await prisma.postLike.delete({ where: { id: like.id } });
+		}
+	});
+});
+
 // Issue #611: 店舗詳細の投稿者の情報は、クライアントコンポーネントへそのまま渡るため、
 // 取得した段階で姓・名などが入っていないことを実DBで確かめる。
 describe("getBarDetail の投稿者に個人情報を含めない (Integration)", () => {
