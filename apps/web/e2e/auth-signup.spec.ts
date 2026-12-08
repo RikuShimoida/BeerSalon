@@ -45,6 +45,25 @@ test.describe("新規登録ページ", () => {
 		await expect(page.locator('button[type="submit"]')).toBeVisible();
 	});
 
+	// Issue #635: 入力の検証は Server Action 内の zod だけで行っている。
+	// zod を上げた後も、サーバー側の検証エラーが画面に出ることを確かめる。
+	test("パスワードが7文字だと、8文字以上のエラーが表示され登録されない", async ({
+		page,
+	}) => {
+		await page.goto("/signup");
+		await page.fill(
+			'input[name="email"]',
+			faker.internet.email().toLowerCase(),
+		);
+		await page.fill('input[name="password"]', "Abc1234");
+		await page.click('button[type="submit"]');
+
+		await expect(
+			page.getByText("パスワードは8文字以上で入力してください"),
+		).toBeVisible();
+		await expect(page).toHaveURL("/signup");
+	});
+
 	// Why not: 「確認メールが届く」検証はブラウザ操作とメールサーバー受信の統合動作であり
 	// UT では再現できないため E2E で担保する（Issue #275 の再発防止の核）。
 	test("登録すると確認メールが登録アドレス宛に届き、リンクから /signup/profile へ到達できる", async ({
