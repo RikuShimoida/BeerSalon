@@ -129,3 +129,38 @@ describe("getBarDetail の閲覧者ごとのいいね判定（Issue #622）", ()
 		});
 	});
 });
+
+describe("getBarDetail の投稿に判定用の行を含めない（Issue #631）", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockGetUser.mockResolvedValue({
+			data: { user: { id: "auth-alice" } },
+			error: null,
+		});
+		mockUserProfileFindUnique.mockResolvedValue({ id: "profile-alice" });
+	});
+
+	it("ログイン済みでいいねがあっても、戻り値の posts[] に postLikes と _count が無い", async () => {
+		mockBarFindUnique.mockResolvedValue(buildBar([buildPostWithLikes(0, 1)]));
+
+		const result = await getBarDetail("1");
+
+		const post = result?.posts[0];
+		expect(post).not.toHaveProperty("postLikes");
+		expect(post).not.toHaveProperty("_count");
+		expect(post?.isLikedByCurrentUser).toBe(true);
+		expect(post?.likeCount).toBe(3);
+	});
+
+	it("未ログインでも、戻り値の posts[] に postLikes と _count が無い", async () => {
+		mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
+		mockBarFindUnique.mockResolvedValue(buildBar([buildPostWithoutLikes(0)]));
+
+		const result = await getBarDetail("1");
+
+		const post = result?.posts[0];
+		expect(post).not.toHaveProperty("postLikes");
+		expect(post).not.toHaveProperty("_count");
+		expect(post?.likeCount).toBe(3);
+	});
+});
