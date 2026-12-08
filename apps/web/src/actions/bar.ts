@@ -329,7 +329,9 @@ export async function getBarDetail(barId: string) {
 			id: post.id.toString(),
 			barId: post.barId.toString(),
 			likeCount: post._count.postLikes,
-			isLikedByCurrentUser: post.postLikes.length > 0,
+			isLikedByCurrentUser: Array.isArray(post.postLikes)
+				? post.postLikes.length > 0
+				: false,
 			postImages: post.postImages.map((img) => ({
 				...img,
 				id: img.id.toString(),
