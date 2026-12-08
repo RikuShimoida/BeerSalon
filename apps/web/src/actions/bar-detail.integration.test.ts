@@ -167,9 +167,6 @@ afterAll(async () => {
 
 describe("getBarDetail (Integration)", () => {
 	it("6タブ分のリレーション include を漏れなく取得できる", async () => {
-		// Why not: 実装は currentUserId が null の場合 postLikes を include せず post.postLikes.length で
-		// クラッシュする既知の挙動がある (テストでは実装変更しない方針)。
-		// ここではログイン済みユーザーで getBarDetail を呼び、6 タブ分のリレーション include を網羅検証する。
 		mockGetUser.mockResolvedValueOnce({
 			data: { user: { id: alice.authUserId } },
 		});
@@ -215,6 +212,23 @@ describe("getBarDetail (Integration)", () => {
 		// イベントタブ
 		expect(bar.events.length).toBeGreaterThanOrEqual(1);
 		expect(bar.events.map((e) => e.title)).toContain("it-event-future");
+	});
+});
+
+describe("getBarDetail を未ログインで呼ぶ (Integration / Issue #622)", () => {
+	it("投稿がある店舗でも例外を投げず、投稿が返り全件 isLikedByCurrentUser=false になる", async () => {
+		mockGetUser.mockResolvedValueOnce({ data: { user: null } });
+
+		const result = await getBarDetail(testBarId.toString());
+
+		expect(result).not.toBeNull();
+		const detailPost = result?.posts.find(
+			(p) => p.body === "it-bar-detail-post",
+		);
+		expect(detailPost).toBeDefined();
+		expect(result?.posts.every((p) => p.isLikedByCurrentUser === false)).toBe(
+			true,
+		);
 	});
 });
 
