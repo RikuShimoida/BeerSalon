@@ -33,6 +33,9 @@
 			"esbuild",
 			"prisma",
 			"sharp"
-		]
+		],
+		"overrides": {
+			"ws": "^8.23.0"
+		}
 	}
 }

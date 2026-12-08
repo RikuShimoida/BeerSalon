@@ -97,6 +97,24 @@ describe("createPostSchema", () => {
 				expect(result.error.issues[0].message).toBe("写真は最大4枚までです");
 			}
 		});
+
+		// Issue #635: zod の脆弱性（制約つきの大きな配列でメモリを使い切る）の入口になる形。
+		// 上限を大きく超える件数でも、上限エラーで弾かれることを確かめる。
+		it("画像が1000枚の場合も、上限エラーで弾かれる", () => {
+			const image = new File(["image"], "test.jpg", { type: "image/jpeg" });
+			const invalidData = {
+				barId: "1",
+				body: "美味しいビールでした！",
+				images: Array.from({ length: 1000 }, () => image),
+			};
+
+			const result = createPostSchema.safeParse(invalidData);
+
+			expect(result.success).toBe(false);
+			if (!result.success) {
+				expect(result.error.issues[0].message).toBe("写真は最大4枚までです");
+			}
+		});
 	});
 
 	describe("境界値テスト", () => {
